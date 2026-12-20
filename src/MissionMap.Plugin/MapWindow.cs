@@ -11,7 +11,7 @@ namespace MissionMap.Plugin
     /// The plugin's own borderless tool window: never takes focus, moved and resized by its edges,
     /// ~10 Hz timer, redraws only when the picture changed. Every entry point is guarded.
     /// </summary>
-    internal sealed class MapWindow : Form
+    internal sealed partial class MapWindow : Form
     {
         const int WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
         const int WM_NCHITTEST = 0x84, WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3;
@@ -20,6 +20,7 @@ namespace MissionMap.Plugin
         const double MissionPeriodSec = 1.0;
         const double SaveDelaySec = 2.0;
         const int MaxConsecutiveFaults = 50;
+        const int TickMs = 100, SlowTickMs = 2000;
 
         readonly ViewSettings _settings;
         readonly MpReader _reader;
@@ -30,9 +31,6 @@ namespace MissionMap.Plugin
         readonly Renderer _renderer = new Renderer();
         readonly Stopwatch _clock = Stopwatch.StartNew();
         readonly Timer _timer;
-        readonly ContextMenuStrip _menu;
-        ToolStripMenuItem _miRing, _miFocus, _miTrack, _miNorth, _miLock, _miTop, _miInfo, _miFull, _miAuto, _miBgSolid, _miBgTransparent, _miBgRing;
-        readonly ToolStripMenuItem[] _miHints = new ToolStripMenuItem[4];
 
         RawMissionItem[] _missionBuf = new RawMissionItem[64];
         Bitmap _buffer;
@@ -93,7 +91,7 @@ namespace MissionMap.Plugin
             ApplyOverlay();
 
             _menu = BuildMenu();
-            _timer = new Timer { Interval = 100 };
+            _timer = new Timer { Interval = TickMs };
             _timer.Tick += OnTick;
         }
 
@@ -113,23 +111,6 @@ namespace MissionMap.Plugin
             return (float)Math.Round(k * 10) / 10f;
         }
 
-        static Screen FindScreen(string device)
-        {
-            if (string.IsNullOrEmpty(device)) return null;
-            try
-            {
-                foreach (var s in Screen.AllScreens) if (string.Equals(s.DeviceName, device, StringComparison.OrdinalIgnoreCase)) return s;
-            }
-            catch (Exception) { }
-            return null;
-        }
-
-        static Screen SafeScreenFor(Rectangle r)
-        {
-            try { return Screen.FromRectangle(r); }
-            catch (Exception) { return null; }
-        }
-
         /// <summary>Solid E2 or the same over video (colour-key transparency, managed WinForms property).</summary>
         void ApplyOverlay()
         {
@@ -140,53 +121,6 @@ namespace MissionMap.Plugin
             try { TransparencyKey = _settings.Overlay ? Theme.OverlayKey : Color.Empty; }
             catch (Exception ex) { Log.Fault("overlay", ex); }
             _forceRender = true;
-        }
-
-        internal void ToggleFullScreen()
-        {
-            if (!_settings.FullScreen)
-            {
-                var scr = SafeScreenFor(Bounds);
-                if (scr == null) return;
-                _settings.FullScreen = true;          // set first: OnLocationChanged keeps the windowed bounds
-                _settings.Monitor = ViewSettings.CleanName(scr.DeviceName);
-                Bounds = scr.Bounds;
-            }
-            else
-            {
-                _settings.FullScreen = false;
-                var r = new Rectangle(_settings.X, _settings.Y, _settings.Width, _settings.Height);
-                if (!OnAnyScreen(r)) r.Location = DefaultLocation(r.Size);
-                Bounds = r;
-            }
-            Changed();
-        }
-
-        internal void MoveToNextMonitor()
-        {
-            Screen[] all;
-            try { all = Screen.AllScreens; }
-            catch (Exception) { return; }
-            if (all == null || all.Length < 2) return;
-            var cur = SafeScreenFor(Bounds);
-            int idx = 0;
-            for (int i = 0; i < all.Length; i++) if (cur != null && all[i].DeviceName == cur.DeviceName) idx = i;
-            var next = all[(idx + 1) % all.Length];
-            if (_settings.FullScreen)
-            {
-                _settings.Monitor = ViewSettings.CleanName(next.DeviceName);
-                Bounds = next.Bounds;
-            }
-            else
-            {
-                var from = cur != null ? cur.WorkingArea : Rectangle.Empty;
-                var to = next.WorkingArea;
-                int x = to.Left + (Left - from.Left), y = to.Top + (Top - from.Top);
-                x = Math.Max(to.Left, Math.Min(x, to.Right - Width));
-                y = Math.Max(to.Top, Math.Min(y, to.Bottom - Height));
-                Location = new Point(x, y);
-            }
-            Changed();
         }
 
         internal void SetOverlay(bool on) { SetBackground(on ? BackgroundMode.Transparent : BackgroundMode.Solid); }
@@ -207,43 +141,6 @@ namespace MissionMap.Plugin
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
-
-        static float DetectScale()
-        {
-            try
-            {
-                using (var g = Graphics.FromHwnd(IntPtr.Zero))
-                {
-                    float k = g.DpiX / 96f;
-                    return k > 0.5f && k < 4f ? k : 1f;
-                }
-            }
-            catch (Exception) { return 1f; }
-        }
-
-        static bool OnAnyScreen(Rectangle r)
-        {
-            try
-            {
-                foreach (var s in Screen.AllScreens)
-                {
-                    var i = Rectangle.Intersect(s.WorkingArea, r);
-                    if (i.Width >= 80 && i.Height >= 80) return true;
-                }
-            }
-            catch (Exception) { return true; }
-            return false;
-        }
-
-        static Point DefaultLocation(Size size)
-        {
-            try
-            {
-                var wa = Screen.PrimaryScreen.WorkingArea;
-                return new Point(Math.Max(wa.Left, wa.Right - size.Width - 40), Math.Max(wa.Top, wa.Top + 120));
-            }
-            catch (Exception) { return new Point(100, 100); }
-        }
 
         // ---------------------------------------------------------------- lifecycle
 
@@ -341,6 +238,7 @@ namespace MissionMap.Plugin
                 Ticks++;
                 Step(Now());
                 _consecutiveFaults = 0;
+                if (_timer.Interval != TickMs) _timer.Interval = TickMs; // recover after a fault burst slowed the timer
             }
             catch (Exception ex)
             {
@@ -349,7 +247,7 @@ namespace MissionMap.Plugin
                 if (++_consecutiveFaults >= MaxConsecutiveFaults)
                 {
                     // something is persistently wrong: slow down instead of spinning
-                    _timer.Interval = 2000;
+                    _timer.Interval = SlowTickMs;
                     _consecutiveFaults = 0;
                 }
             }
@@ -537,14 +435,8 @@ namespace MissionMap.Plugin
         internal void ClickAt(Point client)
         {
             if (!_scene.ButtonsVisible) { NoteMouse(); Changed(); return; } // first touch only reveals the buttons
-            switch (_scene.HitTest(client.X, client.Y))
-            {
-                case Hit.Menu:
-                    ShowMenu(PointToScreen(new Point((int)(_scene.MenuBtn.X - _scene.MenuBtn.R), (int)(_scene.MenuBtn.Y + _scene.MenuBtn.R))), false);
-                    break;
-                case Hit.ZoomIn: Zoom(true); break;
-                case Hit.ZoomOut: Zoom(false); break;
-            }
+            if (_scene.HitTest(client.X, client.Y) == Hit.Menu)
+                ShowMenu(PointToScreen(new Point((int)(_scene.MenuBtn.X - _scene.MenuBtn.R), (int)(_scene.MenuBtn.Y + _scene.MenuBtn.R))), false);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -618,122 +510,5 @@ namespace MissionMap.Plugin
             if (SaveHook != null) SaveHook(copy);
             else SettingsStore.Save(copy);
         }
-
-        // ---------------------------------------------------------------- menu
-
-        ContextMenuStrip BuildMenu()
-        {
-            var m = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true };
-            m.Items.Add(Header("VIEW"));
-            _miRing = Item(m, "Compass ring", OnMenuRing);
-            _miFocus = Item(m, "Focus (next legs)", OnMenuFocus);
-            m.Items.Add(new ToolStripSeparator());
-            m.Items.Add(Header("ORIENTATION"));
-            _miTrack = Item(m, "Track-up", OnMenuTrack);
-            _miNorth = Item(m, "North-up", OnMenuNorth);
-            m.Items.Add(new ToolStripSeparator());
-            m.Items.Add(Header("EDGE HINTS"));
-            _miHints[0] = Item(m, "Next 1 waypoint", OnMenuHints1);
-            _miHints[1] = Item(m, "Next 2 waypoints", OnMenuHints2);
-            _miHints[2] = Item(m, "Next 3 waypoints", OnMenuHints3);
-            _miHints[3] = Item(m, "All waypoints", OnMenuHintsAll);
-            m.Items.Add(new ToolStripSeparator());
-            Item(m, "Zoom in (wheel up)", OnMenuZoomIn);
-            Item(m, "Zoom out (wheel down)", OnMenuZoomOut);
-            Item(m, "Reset zoom", OnMenuZoomReset);
-            m.Items.Add(new ToolStripSeparator());
-            _miInfo = Item(m, "Info line (WP, bearing, distance, ETA)", OnMenuInfo);
-            _miAuto = Item(m, "Auto zoom near waypoint", OnMenuAuto);
-            m.Items.Add(new ToolStripSeparator());
-            m.Items.Add(Header("BACKGROUND"));
-            _miBgSolid = Item(m, "Solid", OnMenuBgSolid);
-            _miBgTransparent = Item(m, "Transparent (over video)", OnMenuBgTransparent);
-            _miBgRing = Item(m, "Transparent outside the ring", OnMenuBgRing);
-            m.Items.Add(new ToolStripSeparator());
-            _miFull = Item(m, "Full screen (double-click)", OnMenuFull);
-            Item(m, "Move to next monitor", OnMenuNextMonitor);
-            _miLock = Item(m, "Lock window position", OnMenuLock);
-            _miTop = Item(m, "Always on top", OnMenuTop);
-            m.Items.Add(new ToolStripSeparator());
-            Item(m, "Close", OnMenuClose);
-            m.Opening += OnMenuOpening;
-            return m;
-        }
-
-        static ToolStripLabel Header(string text)
-        {
-            return new ToolStripLabel(text) { ForeColor = SystemColors.GrayText, Font = new Font(SystemFonts.MenuFont.FontFamily, 7.5f, FontStyle.Bold) };
-        }
-
-        static ToolStripMenuItem Item(ContextMenuStrip m, string text, EventHandler h)
-        {
-            var it = new ToolStripMenuItem(text);
-            it.Click += h;
-            m.Items.Add(it);
-            return it;
-        }
-
-        void ShowMenu(Point screen, bool atCursor)
-        {
-            try
-            {
-                SyncMenu();
-                _menu.Show(screen, atCursor ? ToolStripDropDownDirection.Default : ToolStripDropDownDirection.BelowLeft);
-            }
-            catch (Exception ex) { InputFaults++; Log.Fault("menu", ex); }
-        }
-
-        void OnMenuOpening(object sender, System.ComponentModel.CancelEventArgs e)
-        {
-            try { SyncMenu(); }
-            catch (Exception ex) { Log.Fault("menu-open", ex); }
-        }
-
-        internal void SyncMenu()
-        {
-            _miRing.Checked = _settings.Mode == ViewMode.Ring;
-            _miFocus.Checked = _settings.Mode == ViewMode.Focus;
-            _miTrack.Checked = _settings.Orient == MapOrientation.TrackUp;
-            _miNorth.Checked = _settings.Orient == MapOrientation.NorthUp;
-            int h = ViewSettings.NormHints(_settings.Hints);
-            _miHints[0].Checked = h == 1; _miHints[1].Checked = h == 2; _miHints[2].Checked = h == 3; _miHints[3].Checked = h == ViewSettings.HintsAll;
-            _miLock.Checked = _settings.Locked;
-            _miTop.Checked = _settings.TopMost;
-            _miInfo.Checked = _settings.InfoLine;
-            _miAuto.Checked = _settings.AutoZoom;
-            _miBgSolid.Checked = _settings.Background == BackgroundMode.Solid;
-            _miBgTransparent.Checked = _settings.Background == BackgroundMode.Transparent;
-            _miBgRing.Checked = _settings.Background == BackgroundMode.RingOnly;
-            _miFull.Checked = _settings.FullScreen;
-        }
-
-        void Guarded(Action a, string where)
-        {
-            try { a(); }
-            catch (Exception ex) { InputFaults++; Log.Fault(where, ex); }
-        }
-
-        void OnMenuRing(object s, EventArgs e) { Guarded(() => { _settings.Mode = ViewMode.Ring; Changed(); }, "menu-ring"); }
-        void OnMenuFocus(object s, EventArgs e) { Guarded(() => { _settings.Mode = ViewMode.Focus; Changed(); }, "menu-focus"); }
-        void OnMenuTrack(object s, EventArgs e) { Guarded(() => { _settings.Orient = MapOrientation.TrackUp; Changed(); }, "menu-track"); }
-        void OnMenuNorth(object s, EventArgs e) { Guarded(() => { _settings.Orient = MapOrientation.NorthUp; Changed(); }, "menu-north"); }
-        void OnMenuHints1(object s, EventArgs e) { SetHints(1); }
-        void OnMenuHints2(object s, EventArgs e) { SetHints(2); }
-        void OnMenuHints3(object s, EventArgs e) { SetHints(3); }
-        void OnMenuHintsAll(object s, EventArgs e) { SetHints(ViewSettings.HintsAll); }
-        void SetHints(int h) { Guarded(() => { _settings.Hints = h; Changed(); }, "menu-hints"); }
-        void OnMenuZoomIn(object s, EventArgs e) { Guarded(() => Zoom(true), "menu-zoom"); }
-        void OnMenuZoomOut(object s, EventArgs e) { Guarded(() => Zoom(false), "menu-zoom"); }
-        void OnMenuZoomReset(object s, EventArgs e) { Guarded(() => { _settings.ZoomIndex = ViewSettings.DefaultZoom; Changed(); }, "menu-zoom"); }
-        void OnMenuLock(object s, EventArgs e) { Guarded(() => { _settings.Locked = !_settings.Locked; Changed(); }, "menu-lock"); }
-        void OnMenuTop(object s, EventArgs e) { Guarded(() => { _settings.TopMost = !_settings.TopMost; TopMost = _settings.TopMost; Changed(); }, "menu-top"); }
-        void OnMenuInfo(object s, EventArgs e) { Guarded(() => { _settings.InfoLine = !_settings.InfoLine; Changed(); }, "menu-info"); }
-        void OnMenuAuto(object s, EventArgs e) { Guarded(() => { _settings.AutoZoom = !_settings.AutoZoom; Changed(); }, "menu-auto"); }
-        void OnMenuBgSolid(object s, EventArgs e) { Guarded(() => SetBackground(BackgroundMode.Solid), "menu-bg"); }
-        void OnMenuBgTransparent(object s, EventArgs e) { Guarded(() => SetBackground(BackgroundMode.Transparent), "menu-bg"); }
-        void OnMenuBgRing(object s, EventArgs e) { Guarded(() => SetBackground(BackgroundMode.RingOnly), "menu-bg"); }
-        void OnMenuFull(object s, EventArgs e) { Guarded(ToggleFullScreen, "menu-full"); }
-        void OnMenuNextMonitor(object s, EventArgs e) { Guarded(MoveToNextMonitor, "menu-monitor"); }
-        void OnMenuClose(object s, EventArgs e) { Guarded(HideWindow, "menu-close"); }
     }
 }

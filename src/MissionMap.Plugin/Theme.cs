@@ -98,95 +98,8 @@ namespace MissionMap.Plugin
         public bool GhostTail;
         public float NoseWidth = 3.4f;
 
-        static Color C(int r, int g, int b) { return Color.FromArgb(r, g, b); }
-        static Color A(int a, int r, int g, int b) { return Color.FromArgb(a, r, g, b); }
-
-        /// <summary>1.0.0 look.</summary>
-        public static Theme Classic()
-        {
-            return new Theme
-            {
-                Name = "Classic",
-                Bg = C(20, 22, 26), Band = Color.Empty, Future = C(240, 240, 240), Done = C(125, 125, 130), Active = C(64, 216, 255),
-                ActiveGlow = Color.Empty, Planned = A(110, 240, 240, 240), Target = C(64, 216, 255), Course = C(255, 90, 240),
-                Heading = C(240, 240, 240), Vehicle = C(240, 240, 240), VehicleEdge = Color.Black,
-                Ring = C(200, 200, 205), Tick = C(220, 220, 225), RingText = C(125, 125, 130), Cardinal = C(240, 240, 240),
-                Text = C(240, 240, 240), TextDim = C(125, 125, 130), DotFill = C(24, 25, 30), DoneFill = C(58, 58, 62),
-                BtnFill = C(38, 40, 46), BtnEdge = C(150, 150, 155), BtnGlyph = C(240, 240, 240), ChipFill = Color.Empty,
-                HeadingBoxFill = Color.Empty, TargetMark = C(64, 216, 255), CourseMark = C(255, 90, 240),
-            };
-        }
-
-        /// <summary>Fighter-HUD feel: deep navy, ice lines, glowing active leg, monospace numbers, heading box.</summary>
-        public static Theme Hud()
-        {
-            return new Theme
-            {
-                Name = "HUD Glass",
-                Bg = C(9, 16, 28), Band = C(13, 24, 42), Future = C(214, 232, 250), Done = C(72, 92, 118), Active = C(56, 226, 255),
-                ActiveGlow = A(70, 56, 226, 255), Planned = A(90, 214, 232, 250), Target = C(56, 226, 255), Course = C(255, 96, 236),
-                Heading = C(214, 232, 250), Vehicle = C(232, 244, 255), VehicleEdge = C(9, 16, 28),
-                Ring = C(70, 112, 156), Tick = C(120, 160, 200), RingText = C(98, 134, 172), Cardinal = C(214, 232, 250),
-                Text = C(214, 232, 250), TextDim = C(98, 134, 172), DotFill = C(9, 16, 28), DoneFill = C(22, 34, 52),
-                BtnFill = C(16, 28, 48), BtnEdge = C(70, 112, 156), BtnGlyph = C(214, 232, 250), ChipFill = Color.Empty,
-                HeadingBoxFill = C(9, 16, 28), HeadingBoxText = C(56, 226, 255), HeadingBoxEdge = C(56, 226, 255),
-                TargetMark = C(56, 226, 255), CourseMark = C(255, 96, 236),
-                NumberFonts = new[] { "Consolas", "DejaVu Sans Mono" }, Fonts = new[] { "Segoe UI", "DejaVu Sans" },
-                HeadingBox = true, ThinRing = true, Line = 0.9f,
-            };
-        }
-
-        /// <summary>Glass-cockpit convention: black, magenta active course, cyan track, diamond waypoints.</summary>
-        public static Theme Avionics()
-        {
-            return new Theme
-            {
-                Name = "Avionics",
-                Bg = C(0, 0, 0), Band = C(14, 14, 16), Future = C(255, 255, 255), Done = C(110, 110, 110), Active = C(255, 64, 255),
-                ActiveGlow = Color.Empty, Planned = A(90, 255, 255, 255), Target = C(255, 64, 255), Course = C(64, 224, 255),
-                Heading = C(255, 255, 255), Vehicle = C(255, 255, 255), VehicleEdge = Color.Black,
-                Ring = C(255, 255, 255), Tick = C(255, 255, 255), RingText = C(200, 200, 200), Cardinal = C(255, 255, 255),
-                Text = C(255, 255, 255), TextDim = C(150, 150, 150), DotFill = C(0, 0, 0), DoneFill = C(30, 30, 30),
-                BtnFill = C(24, 24, 26), BtnEdge = C(120, 120, 120), BtnGlyph = C(255, 255, 255), ChipFill = Color.Empty,
-                HeadingBoxFill = C(0, 0, 0), HeadingBoxText = C(255, 255, 255), HeadingBoxEdge = C(255, 255, 255),
-                TargetMark = C(255, 64, 255), CourseMark = C(64, 224, 255),
-                Diamond = true, HeadingBox = true, CourseDashed = false, Line = 1.1f,
-            };
-        }
-
-        /// <summary>Low glare for night: dark, muted, only the active leg stands out.</summary>
-        public static Theme Night()
-        {
-            return new Theme
-            {
-                Name = "Night",
-                Bg = C(4, 5, 6), Band = Color.Empty, Future = C(150, 158, 168), Done = C(58, 63, 70), Active = C(70, 180, 230),
-                ActiveGlow = Color.Empty, Planned = A(70, 150, 158, 168), Target = C(70, 180, 230), Course = C(170, 100, 175),
-                Heading = C(150, 158, 168), Vehicle = C(190, 196, 204), VehicleEdge = Color.Black,
-                Ring = C(48, 54, 60), Tick = C(70, 76, 84), RingText = C(70, 76, 84), Cardinal = C(130, 138, 148),
-                Text = C(150, 158, 168), TextDim = C(80, 86, 94), DotFill = C(4, 5, 6), DoneFill = C(18, 20, 22),
-                BtnFill = C(14, 16, 18), BtnEdge = C(48, 54, 60), BtnGlyph = C(130, 138, 148), ChipFill = Color.Empty,
-                HeadingBoxFill = Color.Empty, TargetMark = C(70, 180, 230), CourseMark = C(170, 100, 175),
-                ThinRing = true, Line = 0.9f,
-            };
-        }
-
-        /// <summary>Modern and calm: charcoal, thicker lines, labels on chips, bigger target.</summary>
-        public static Theme Clean()
-        {
-            return new Theme
-            {
-                Name = "Clean Chips",
-                Bg = C(26, 29, 35), Band = C(32, 36, 44), Future = C(236, 239, 244), Done = C(96, 102, 112), Active = C(72, 210, 255),
-                ActiveGlow = A(45, 72, 210, 255), Planned = A(80, 236, 239, 244), Target = C(72, 210, 255), Course = C(255, 110, 230),
-                Heading = C(236, 239, 244), Vehicle = C(255, 255, 255), VehicleEdge = C(26, 29, 35),
-                Ring = C(70, 76, 88), Tick = C(110, 118, 130), RingText = C(120, 128, 140), Cardinal = C(236, 239, 244),
-                Text = C(236, 239, 244), TextDim = C(120, 128, 140), DotFill = C(40, 45, 54), DoneFill = C(40, 44, 50),
-                BtnFill = C(40, 45, 54), BtnEdge = C(70, 76, 88), BtnGlyph = C(236, 239, 244), ChipFill = A(235, 40, 45, 54),
-                HeadingBoxFill = Color.Empty, TargetMark = C(72, 210, 255), CourseMark = C(255, 110, 230),
-                Line = 1.3f, DotScale = 1.15f,
-            };
-        }
+        internal static Color C(int r, int g, int b) { return Color.FromArgb(r, g, b); }
+        internal static Color A(int a, int r, int g, int b) { return Color.FromArgb(a, r, g, b); }
 
         /// <summary>Light paper look for bright sun.</summary>
         public static Theme Daylight()
@@ -202,59 +115,6 @@ namespace MissionMap.Plugin
                 BtnFill = C(255, 255, 255), BtnEdge = C(170, 170, 165), BtnGlyph = C(30, 34, 40), ChipFill = Color.Empty,
                 HeadingBoxFill = Color.Empty, TargetMark = C(0, 112, 214), CourseMark = C(196, 24, 155),
                 RangeRings = true, RangeColor = C(205, 202, 192), Line = 1.15f,
-            };
-        }
-
-        /// <summary>Engineering blueprint: blue paper, white hairlines, range rings, mono numbers.</summary>
-        public static Theme Blueprint()
-        {
-            return new Theme
-            {
-                Name = "Blueprint",
-                Bg = C(13, 59, 102), Band = Color.Empty, Future = C(245, 250, 255), Done = C(120, 160, 200), Active = C(150, 240, 255),
-                ActiveGlow = Color.Empty, Planned = A(90, 245, 250, 255), Target = C(150, 240, 255), Course = C(255, 160, 234),
-                Heading = C(245, 250, 255), Vehicle = C(245, 250, 255), VehicleEdge = C(13, 59, 102),
-                Ring = C(200, 222, 245), Tick = C(200, 222, 245), RingText = C(150, 185, 220), Cardinal = C(245, 250, 255),
-                Text = C(245, 250, 255), TextDim = C(150, 185, 220), DotFill = C(13, 59, 102), DoneFill = C(13, 59, 102),
-                BtnFill = C(20, 72, 122), BtnEdge = C(150, 185, 220), BtnGlyph = C(245, 250, 255), ChipFill = Color.Empty,
-                HeadingBoxFill = Color.Empty, TargetMark = C(150, 240, 255), CourseMark = C(255, 160, 234),
-                NumberFonts = new[] { "Consolas", "DejaVu Sans Mono" },
-                RangeRings = true, RangeColor = A(70, 200, 222, 245), ThinRing = true, Line = 0.8f,
-            };
-        }
-
-        /// <summary>Bold outdoor: thick lines, solid waypoints, big text, only N E S W.</summary>
-        public static Theme Bold()
-        {
-            return new Theme
-            {
-                Name = "Bold Outdoor",
-                Bg = C(0, 0, 0), Band = Color.Empty, Future = C(255, 255, 255), Done = C(105, 105, 105), Active = C(0, 200, 255),
-                ActiveGlow = Color.Empty, Planned = A(80, 255, 255, 255), Target = C(0, 200, 255), Course = C(255, 70, 230),
-                Heading = C(255, 255, 255), Vehicle = C(255, 255, 255), VehicleEdge = C(0, 0, 0),
-                Ring = C(255, 255, 255), Tick = C(255, 255, 255), RingText = C(255, 255, 255), Cardinal = C(255, 255, 255),
-                Text = C(255, 255, 255), TextDim = C(170, 170, 170), DotFill = C(255, 255, 255), DoneFill = C(105, 105, 105),
-                BtnFill = C(30, 30, 30), BtnEdge = C(255, 255, 255), BtnGlyph = C(255, 255, 255), ChipFill = Color.Empty,
-                HeadingBoxFill = Color.Empty, TargetMark = C(0, 200, 255), CourseMark = C(255, 70, 230),
-                DotSolid = true, RingNumbers = false, Line = 1.7f, DotScale = 1.2f, TextScale = 1.25f,
-            };
-        }
-
-        /// <summary>Minimal hairline: almost nothing but the route, dashed range rings, small dots.</summary>
-        public static Theme Minimal()
-        {
-            return new Theme
-            {
-                Name = "Minimal",
-                Bg = C(18, 18, 18), Band = Color.Empty, Future = C(225, 225, 225), Done = C(80, 80, 80), Active = C(125, 211, 252),
-                ActiveGlow = Color.Empty, Planned = A(60, 225, 225, 225), Target = C(125, 211, 252), Course = C(244, 114, 182),
-                Heading = C(225, 225, 225), Vehicle = C(245, 245, 245), VehicleEdge = C(18, 18, 18),
-                Ring = C(60, 60, 60), Tick = C(90, 90, 90), RingText = C(90, 90, 90), Cardinal = C(160, 160, 160),
-                Text = C(200, 200, 200), TextDim = C(110, 110, 110), DotFill = C(18, 18, 18), DoneFill = C(18, 18, 18),
-                BtnFill = C(28, 28, 28), BtnEdge = C(60, 60, 60), BtnGlyph = C(200, 200, 200), ChipFill = Color.Empty,
-                HeadingBoxFill = Color.Empty, TargetMark = C(125, 211, 252), CourseMark = C(244, 114, 182),
-                RangeRings = true, RangeColor = C(44, 44, 44), RingNumbers = false, ThinRing = true,
-                Line = 0.7f, DotScale = 0.8f, LegArrows = false,
             };
         }
 
@@ -288,19 +148,5 @@ namespace MissionMap.Plugin
             t.Line = 1.25f; t.DotScale = 1.1f;
             return t;
         }
-
-        /// <summary>Navigation hierarchy at maximum contrast: near-black, bold active leg, no ring band.</summary>
-        public static Theme DaylightDarkHigh()
-        {
-            var t = DaylightDarkNav();
-            t.Name = "Daylight Dark High";
-            t.Bg = C(8, 9, 10); t.Band = Color.Empty; t.DotFill = C(8, 9, 10); t.VehicleEdge = C(8, 9, 10); t.HeadingBoxFill = C(8, 9, 10);
-            t.Active = C(80, 176, 255); t.Target = C(80, 176, 255); t.TargetMark = C(80, 176, 255); t.ActiveGlow = A(70, 80, 176, 255);
-            t.Future = C(255, 255, 255); t.FutureFar = C(130, 134, 140); t.Ring = C(200, 204, 210); t.Tick = C(200, 204, 210);
-            t.RangeColor = C(46, 48, 52); t.Line = 1.45f; t.TextScale = 1.12f; t.HeadingBoxEdge = C(80, 176, 255); t.HeadingBoxText = C(80, 176, 255);
-            return t;
-        }
-
-        public static Theme[] All() { return new[] { Classic(), Hud(), Avionics(), Night(), Clean(), Daylight(), Blueprint(), Bold(), Minimal(), DaylightDark(), DaylightDarkNav(), DaylightDarkHigh() }; }
     }
 }

@@ -46,7 +46,7 @@ namespace MissionMap.DesignPreview
             if (args.Length > 1 && args[1] == "pilot") return Pilot(dir);
             if (args.Length > 1 && args[1] == "map") return MapDesigns.Run(dir);
             if (args.Length > 1 && args[1] == "clutter") return Clutter(dir);
-            foreach (var t in Theme.All())
+            foreach (var t in PreviewThemes.All())
             {
                 if (args.Length > 1 && Array.IndexOf(args, t.Name.Replace(" ", "")) < 0) continue;
                 string n = t.Name.Replace(" ", "");

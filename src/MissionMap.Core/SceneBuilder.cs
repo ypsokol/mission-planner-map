@@ -24,50 +24,38 @@ namespace MissionMap.Core
     /// </summary>
     public sealed class SceneBuilder
     {
-        public const double PredictSec = 20.0;
-        /// <summary>Approximate label width at scale 1, for keeping labels inside the view.</summary>
-        public const double LabelWidthPx = 96.0;
         const double ReoriginM = 30000.0;
 
         LocalFrame _frame;
         readonly Countdown _eta = new Countdown();
         public readonly AutoZoom Auto = new AutoZoom();
-        /// <summary>Design previews only: fixed view span in metres (NaN = normal zoom).</summary>
-        public double SpanOverride = double.NaN;
         bool _hOk; double _hLat, _hLon, _hE, _hN;
-        double _cdx = double.NaN, _cdy = double.NaN; // screen direction of the course line (for label placement)
         int _autoMissionVersion = -1;
         /// <summary>Below this ground speed the ETA is unknown.</summary>
         public const double EtaMinSpeed = 0.5;
         int _missionVersion = -1;
         double[] _e = new double[64], _n = new double[64];
-        double _homeE, _homeN;
 
-        // per-build view transform
+        // per-build view transform and visible area
         double _ce, _cn, _ax, _ay, _mpp, _cos, _sin;
+        float _vx0, _vy0, _vx1, _vy1;
+
+        /// <summary>Where the pilot is flying to: home in RTL, else the mission target.</summary>
+        struct Nav
+        {
+            public bool Ok, Home;
+            public double Lat, Lon;
+            /// <summary>Identifies the target for auto zoom and ETA (waypoint seq, or -1000 for home).</summary>
+            public int Key;
+            /// <summary>Index of the mission target in <see cref="Mission"/>, -1 if none or going home.</summary>
+            public int Index;
+        }
 
         public void Build(Scene s, Mission m, ref FrameInput inp, ViewSettings vs, int w, int h, float k)
         {
             if (s == null || m == null || vs == null) return;
             if (!(k > 0.25f && k < 8f)) k = 1f;
-            s.W = w; s.H = h; s.K = k;
-            s.Mode = vs.Mode; s.Orient = vs.Orient; s.Link = inp.Link;
-            s.Greyed = inp.Link == LinkState.Stale || inp.Link == LinkState.Lost;
-            s.LegCount = s.DotCount = s.LabelCount = s.HintCount = 0;
-            s.HasVehicle = s.HasHeading = s.CourseVisible = false;
-            s.InfoVisible = s.TurnVisible = s.Arrival = false;
-            s.InfoWp = s.InfoBrg = s.InfoDist = s.InfoEta = s.TurnText = null;
-            s.TurnDir = 0; s.Pulse = 0;
-            s.HeadingMarkVisible = s.TargetMarkVisible = s.CourseMarkVisible = false;
-            s.ScaleVisible = false;
-            s.ScaleText = s.SpanText = s.StatusText = s.HeadingText = s.Range1Text = s.Range2Text = s.Range3Text = null;
-            s.RotDeg = 0;
-
-            s.MenuBtn = new Btn { X = w - 22 * k, Y = 22 * k, R = 15 * k };
-            // 1.3.1: no + / − buttons (zoom with the wheel or the menu); R = 0 never hits
-            s.ZoomInBtn = new Btn();
-            s.ZoomOutBtn = new Btn();
-
+            ResetScene(s, vs, ref inp, w, h, k);
             if (w < 40 || h < 40) { s.Hash = 0; return; }
 
             var v = inp.Vehicle;
@@ -76,64 +64,104 @@ namespace MissionMap.Core
             double heading = hdgOk ? Geo.NormDeg(inp.HeadingDeg) : double.NaN;
 
             PrepareFrame(m, vp, v.Lat, v.Lon);
-            int target = m.ResolveTarget(v.WpNo);
-
-            // home: the one the vehicle uses, else the mission's
-            _hOk = Geo.IsValidLatLon(v.HomeLat, v.HomeLon);
-            if (_hOk) { _hLat = v.HomeLat; _hLon = v.HomeLon; }
-            else if (m.HasHome) { _hOk = true; _hLat = m.HomeLat; _hLon = m.HomeLon; }
-            if (_hOk) _frame.ToLocal(_hLat, _hLon, out _hE, out _hN);
-
-            // flight mode: RTL retargets everything to home, LAND has no target
-            s.ModeText = ModeLabel(v.Mode);
-            bool rtl = IsMode(v.Mode, "RTL") || IsMode(v.Mode, "SmartRTL") || IsMode(v.Mode, "SMART_RTL");
-            bool land = IsMode(v.Mode, "LAND");
-            s.ReturningHome = rtl && _hOk;
-            s.Landing = land;
-            if (s.ReturningHome || land) target = m.Count; // every mission leg counts as passed (grey)
-
-            // world centre
-            bool haveCentre = true;
-            if (vp) _frame.ToLocal(v.Lat, v.Lon, out _ce, out _cn);
-            else if (target >= 0 && target < m.Count) { _ce = _e[target]; _cn = _n[target]; }
-            else if (_hOk) { _ce = _hE; _cn = _hN; }
-            else if (m.Count > 0) { _ce = _e[0]; _cn = _n[0]; }
-            else haveCentre = false;
+            ResolveHome(m, ref v);
+            int target = ResolveTarget(s, m, ref v);
+            Nav nav = ResolveNav(s, m, target);
+            bool haveCentre = SetWorldCentre(m, vp, ref v, target);
 
             bool trackUp = vs.Orient == MapOrientation.TrackUp && hdgOk;
             double rot = trackUp ? -heading : 0.0;
             s.RotDeg = (float)rot;
-            double r = rot * Math.PI / 180.0;
-            _cos = Math.Cos(r); _sin = Math.Sin(r);
+            _cos = Math.Cos(rot * Math.PI / 180.0); _sin = Math.Sin(rot * Math.PI / 180.0);
 
-            double span = vs.ZoomSpanM;
-            int navT = target < m.Count ? target : -1; // index of a mission target, -1 if none
-            // the point the pilot flies to: home in RTL, else the mission target
-            bool navOk = false, navHome = false;
-            double nLat = 0, nLon = 0;
-            int navKey = int.MinValue;
-            if (s.ReturningHome) { navOk = true; navHome = true; nLat = _hLat; nLon = _hLon; navKey = -1000; }
-            else if (navT >= 0) { navOk = true; nLat = m.Lat[navT]; nLon = m.Lon[navT]; navKey = m.Seq[navT]; }
-            s.TurnDeg = float.NaN;
+            double span = ChooseSpan(m, ref inp, vs, vp, ref nav);
+            SetViewport(s, vs, w, h, k, span, trackUp);
+
+            if (haveCentre) BuildMap(s, m, vs, vp, target, k);
+            if (vp) BuildVehicle(s, ref inp, vs, ref nav, hdgOk, heading, rot, k);
+            BuildReadouts(s, ref inp, vs, vp, ref nav);
+            BuildDecorations(s, vs, span, k);
+            s.StatusText = StatusFor(inp.Link, vp, m.Count);
+            s.Hash = ComputeHash(s);
+        }
+
+        static void ResetScene(Scene s, ViewSettings vs, ref FrameInput inp, int w, int h, float k)
+        {
+            s.W = w; s.H = h; s.K = k;
+            s.Mode = vs.Mode; s.Orient = vs.Orient; s.Link = inp.Link;
+            s.Greyed = inp.Link == LinkState.Stale || inp.Link == LinkState.Lost;
+            s.LegCount = s.DotCount = s.HintCount = 0;
+            s.HasVehicle = s.HasHeading = s.CourseVisible = false;
+            s.InfoVisible = s.Arrival = false;
+            s.InfoWp = s.InfoBrg = s.InfoDist = s.InfoEta = null;
+            s.Pulse = 0;
+            s.HeadingMarkVisible = s.TargetMarkVisible = s.CourseMarkVisible = false;
+            s.ScaleVisible = false;
+            s.ScaleText = s.SpanText = s.StatusText = s.HeadingText = null;
+            s.RotDeg = 0;
             s.PredCount = 0;
             s.LinkBack = inp.LinkBack;
+            s.MenuBtn = new Btn { X = w - 22 * k, Y = 22 * k, R = 15 * k };
+        }
 
-            // auto zoom near the target (and back out after the waypoint just passed)
+        /// <summary>Home: the one the vehicle uses, else the mission's.</summary>
+        void ResolveHome(Mission m, ref VehicleSample v)
+        {
+            _hOk = Geo.IsValidLatLon(v.HomeLat, v.HomeLon);
+            if (_hOk) { _hLat = v.HomeLat; _hLon = v.HomeLon; }
+            else if (m.HasHome) { _hOk = true; _hLat = m.HomeLat; _hLon = m.HomeLon; }
+            if (_hOk) _frame.ToLocal(_hLat, _hLon, out _hE, out _hN);
+        }
+
+        /// <summary>
+        /// Index of the mission target. RTL retargets everything to home and LAND has no target:
+        /// then every mission leg counts as passed (grey).
+        /// </summary>
+        int ResolveTarget(Scene s, Mission m, ref VehicleSample v)
+        {
+            s.ReturningHome = IsRtl(v.Mode) && _hOk;
+            s.Landing = IsMode(v.Mode, "LAND");
+            return s.ReturningHome || s.Landing ? m.Count : m.ResolveTarget(v.WpNo);
+        }
+
+        Nav ResolveNav(Scene s, Mission m, int target)
+        {
+            var nav = new Nav { Key = int.MinValue, Index = target < m.Count ? target : -1 };
+            if (s.ReturningHome) { nav.Ok = nav.Home = true; nav.Lat = _hLat; nav.Lon = _hLon; nav.Key = -1000; }
+            else if (nav.Index >= 0) { nav.Ok = true; nav.Lat = m.Lat[nav.Index]; nav.Lon = m.Lon[nav.Index]; nav.Key = m.Seq[nav.Index]; }
+            return nav;
+        }
+
+        /// <summary>World point shown at the anchor: the vehicle, else the target, home or first waypoint. False when there is nothing to show.</summary>
+        bool SetWorldCentre(Mission m, bool vp, ref VehicleSample v, int target)
+        {
+            if (vp) _frame.ToLocal(v.Lat, v.Lon, out _ce, out _cn);
+            else if (target >= 0 && target < m.Count) { _ce = _e[target]; _cn = _n[target]; }
+            else if (_hOk) { _ce = _hE; _cn = _hN; }
+            else if (m.Count > 0) { _ce = _e[0]; _cn = _n[0]; }
+            else return false;
+            return true;
+        }
+
+        /// <summary>View span in metres: the user's zoom, zoomed in near the target (and back out after the waypoint just passed).</summary>
+        double ChooseSpan(Mission m, ref FrameInput inp, ViewSettings vs, bool vp, ref Nav nav)
+        {
+            var v = inp.Vehicle;
+            bool on = vs.AutoZoom && vp && nav.Ok && v.Armed && inp.Link == LinkState.Live;
+            if (m.Version != _autoMissionVersion) { Auto.Reset(); _autoMissionVersion = m.Version; }
+            double dT = double.NaN, dP = double.NaN;
+            if (on)
             {
-                bool on = vs.AutoZoom && vp && navOk && v.Armed && inp.Link == LinkState.Live;
-                if (m.Version != _autoMissionVersion) { Auto.Reset(); _autoMissionVersion = m.Version; }
-                double dT = double.NaN, dP = double.NaN;
-                if (on)
-                {
-                    dT = Geo.DistanceM(v.Lat, v.Lon, nLat, nLon);
-                    if (!navHome && navT > 0) dP = Geo.DistanceM(v.Lat, v.Lon, m.Lat[navT - 1], m.Lon[navT - 1]);
-                }
-                bool final = navHome || navT == m.Count - 1;
-                span = Auto.Update(on, span, dT, dP, inp.GroundSpeed, final, navKey, inp.NowSec);
+                dT = Geo.DistanceM(v.Lat, v.Lon, nav.Lat, nav.Lon);
+                if (!nav.Home && nav.Index > 0) dP = Geo.DistanceM(v.Lat, v.Lon, m.Lat[nav.Index - 1], m.Lon[nav.Index - 1]);
             }
-            if (SpanOverride > 0) span = SpanOverride;
-            float minWH = Math.Min(w, h);
-            float vx0, vy0, vx1, vy1; // visible area for "is it on screen"
+            bool final = nav.Home || nav.Index == m.Count - 1;
+            return Auto.Update(on, vs.ZoomSpanM, dT, dP, inp.GroundSpeed, final, nav.Key, inp.NowSec);
+        }
+
+        /// <summary>Sets the ring (or Focus) geometry, the metres-per-pixel scale and the visible area.</summary>
+        void SetViewport(Scene s, ViewSettings vs, int w, int h, float k, double span, bool trackUp)
+        {
             if (vs.Mode == ViewMode.Ring)
             {
                 // keep the top free for the info line so the ring never jumps when it appears
@@ -142,139 +170,120 @@ namespace MissionMap.Core
                 s.Cx = w / 2f; s.Cy = (h + top) / 2f;
                 _ax = s.Cx; _ay = s.Cy;
                 _mpp = span / (2.0 * s.R);
-                vx0 = s.Cx - s.R; vy0 = s.Cy - s.R; vx1 = s.Cx + s.R; vy1 = s.Cy + s.R;
+                _vx0 = s.Cx - s.R; _vy0 = s.Cy - s.R; _vx1 = s.Cx + s.R; _vy1 = s.Cy + s.R;
             }
             else
             {
                 s.R = 0; s.Cx = w / 2f; s.Cy = h / 2f;
                 _ax = w / 2.0; _ay = h * (trackUp ? 0.68 : 0.5);
-                _mpp = span / minWH;
-                vx0 = 0; vy0 = 0; vx1 = w; vy1 = h;
+                _mpp = span / Math.Min(w, h);
+                _vx0 = 0; _vy0 = 0; _vx1 = w; _vy1 = h;
             }
+        }
+
+        /// <summary>Legs, waypoint dots, edge hints and the RTL line to home.</summary>
+        void BuildMap(Scene s, Mission m, ViewSettings vs, bool vp, int target, float k)
+        {
             float pad = 40f * k;
-            float cx0 = vx0 - pad, cy0 = vy0 - pad, cx1 = vx1 + pad, cy1 = vy1 + pad;
-
-            _cdx = _cdy = double.NaN;
-            if (inp.CourseVisible && Geo.IsFinite(inp.CourseDeg))
+            float cx0 = _vx0 - pad, cy0 = _vy0 - pad, cx1 = _vx1 + pad, cy1 = _vy1 + pad;
+            bool focusOnly = vs.Mode == ViewMode.Focus && target >= 0;
+            BuildLegs(s, m, target, focusOnly, vp, _ax, _ay, cx0, cy0, cx1, cy1);
+            BuildDots(s, m, target, focusOnly, _vx0, _vy0, _vx1, _vy1, k);
+            BuildHints(s, m, target, vs, vp, k);
+            if (s.ReturningHome && vp)
             {
-                double ca = (inp.CourseDeg + rot) * Math.PI / 180.0;
-                _cdx = Math.Sin(ca); _cdy = -Math.Cos(ca);
+                double hx, hy;
+                ToScreen(_hE, _hN, out hx, out hy);
+                AddLeg(s, _ax, _ay, hx, hy, LegKind.Active, cx0, cy0, cx1, cy1);
             }
-            if (haveCentre)
+        }
+
+        /// <summary>The drone, its nose line, the predicted path and the rim marks.</summary>
+        void BuildVehicle(Scene s, ref FrameInput inp, ViewSettings vs, ref Nav nav, bool hdgOk, double heading, double rot, float k)
+        {
+            var v = inp.Vehicle;
+            bool ring = vs.Mode == ViewMode.Ring;
+            s.HasVehicle = true;
+            s.VX = (float)_ax; s.VY = (float)_ay;
+            if (hdgOk)
             {
-                bool focusOnly = vs.Mode == ViewMode.Focus && target >= 0;
-                double vsx = _ax, vsy = _ay;
-                BuildLegs(s, m, target, focusOnly, vp, vsx, vsy, v.Lat, v.Lon, cx0, cy0, cx1, cy1, k);
-                BuildDots(s, m, target, focusOnly, vx0, vy0, vx1, vy1, k);
-                BuildHints(s, m, target, vs, vp, v.Lat, v.Lon, k);
-                if (s.ReturningHome && vp)
-                {
-                    double hx, hy;
-                    ToScreen(_hE, _hN, out hx, out hy);
-                    AddLeg(s, _ax, _ay, hx, hy, LegKind.Active, cx0, cy0, cx1, cy1); // 1.3.3: no label on the active leg (the info line has it)
-                }
+                s.HasHeading = true;
+                s.HeadingText = TextCache.Bearing(heading);
+                double a = heading + rot;
+                s.VAngDeg = (float)Geo.NormDeg(a);
+                Ray(a, EdgeDist(s, a, s.W, s.H, k), out s.HeadX, out s.HeadY); // nose line runs to the edge of the map
             }
-
-            // vehicle
-            if (vp)
+            if (inp.CourseVisible && Geo.IsFinite(inp.CourseDeg) && Geo.IsFinite(inp.GroundSpeed) && inp.GroundSpeed > 0)
             {
-                s.HasVehicle = true;
-                s.VX = (float)_ax; s.VY = (float)_ay;
-                if (hdgOk)
-                {
-                    s.HasHeading = true;
-                    s.HeadingText = TextCache.Bearing(heading);
-                    double a = heading + rot;
-                    s.VAngDeg = (float)Geo.NormDeg(a);
-                    // 1.3.3: nose line runs to the edge of the map
-                    Ray(a, EdgeDist(s, a, w, h, k), out s.HeadX, out s.HeadY);
-                }
-                if (inp.CourseVisible && Geo.IsFinite(inp.CourseDeg) && Geo.IsFinite(inp.GroundSpeed) && inp.GroundSpeed > 0)
-                {
-                    // 1.3.3: predicted path runs to the edge of the map; time ticks along it
-                    double len = EdgeDist(s, inp.CourseDeg + rot, w, h, k);
-                    s.CourseVisible = true;
-                    Ray(inp.CourseDeg + rot, len, out s.CourseX, out s.CourseY);
-                    BuildPrediction(s, inp.CourseDeg + rot, inp.GroundSpeed, len, k);
-                    s.CourseMarkVisible = vs.Mode == ViewMode.Ring;
-                    s.CourseMarkDeg = (float)Geo.NormDeg(inp.CourseDeg + rot);
-                }
-                if (vs.Mode == ViewMode.Ring)
-                {
-                    if (hdgOk) { s.HeadingMarkVisible = true; s.HeadingMarkDeg = (float)Geo.NormDeg(heading + rot); }
-                    if (navOk)
-                    {
-                        double b = Geo.BearingDeg(v.Lat, v.Lon, nLat, nLon);
-                        if (Geo.IsFinite(b)) { s.TargetMarkVisible = true; s.TargetMarkDeg = (float)Geo.NormDeg(b + rot); }
-                    }
-                }
+                // predicted path runs to the edge of the map; time ticks along it
+                double len = EdgeDist(s, inp.CourseDeg + rot, s.W, s.H, k);
+                s.CourseVisible = true;
+                Ray(inp.CourseDeg + rot, len, out s.CourseX, out s.CourseY);
+                BuildPrediction(s, inp.CourseDeg + rot, inp.GroundSpeed, len, k);
+                s.CourseMarkVisible = ring;
+                s.CourseMarkDeg = (float)Geo.NormDeg(inp.CourseDeg + rot);
             }
-
-            // pilot readouts: info line, turn cue, arrival
-            if (vp && navOk)
+            if (!ring) return;
+            if (hdgOk) { s.HeadingMarkVisible = true; s.HeadingMarkDeg = (float)Geo.NormDeg(heading + rot); }
+            if (nav.Ok)
             {
-                double brg = Geo.BearingDeg(v.Lat, v.Lon, nLat, nLon);
-                double dist = Geo.DistanceM(v.Lat, v.Lon, nLat, nLon);
-                if (vs.InfoLine)
-                {
-                    s.InfoVisible = true;
-                    s.InfoWp = navHome ? TextCache.HomeLabel : TextCache.Wp(navKey);
-                    s.InfoBrg = TextCache.Bearing(brg);
-                    s.InfoDist = TextCache.Distance(dist);
-                    double gs = inp.GroundSpeed;
-                    double raw = inp.Link == LinkState.Live && Geo.IsFinite(gs) && gs >= EtaMinSpeed ? dist / gs : double.NaN;
-                    s.InfoEta = TextCache.Clock(_eta.Update(raw, inp.NowSec, navKey));
-                }
-                if (hdgOk && Geo.IsFinite(brg))
-                {
-                    double d = Geo.DiffDeg(brg, heading);
-                    int a = (int)Math.Round(Math.Abs(d));
-                    s.TurnVisible = true;
-                    s.TurnDir = a < 2 ? 0 : d < 0 ? -1 : 1;
-                    s.TurnText = TextCache.Deg(a);
-                    s.TurnDeg = (float)d;
-                }
-                if (dist <= vs.ArrivalM)
-                {
-                    s.Arrival = true;
-                    double ph = Geo.IsFinite(inp.NowSec) ? inp.NowSec * 1.5 : 0;
-                    s.Pulse = (float)(0.5 + 0.5 * Math.Sin(ph * 2 * Math.PI));
-                }
+                double b = Geo.BearingDeg(v.Lat, v.Lon, nav.Lat, nav.Lon);
+                if (Geo.IsFinite(b)) { s.TargetMarkVisible = true; s.TargetMarkDeg = (float)Geo.NormDeg(b + rot); }
             }
+        }
 
-            if (!(vp && navOk && vs.InfoLine)) _eta.Reset();
+        /// <summary>Pilot readouts: info line (WP, bearing, distance, ETA) and the arrival pulse.</summary>
+        void BuildReadouts(Scene s, ref FrameInput inp, ViewSettings vs, bool vp, ref Nav nav)
+        {
+            if (!(vp && nav.Ok && vs.InfoLine)) _eta.Reset();
+            if (!(vp && nav.Ok)) return;
+            var v = inp.Vehicle;
+            double dist = Geo.DistanceM(v.Lat, v.Lon, nav.Lat, nav.Lon);
+            if (vs.InfoLine)
+            {
+                s.InfoVisible = true;
+                s.InfoWp = nav.Home ? TextCache.HomeLabel : TextCache.Wp(nav.Key);
+                s.InfoBrg = TextCache.Bearing(Geo.BearingDeg(v.Lat, v.Lon, nav.Lat, nav.Lon));
+                s.InfoDist = TextCache.Distance(dist);
+                double gs = inp.GroundSpeed;
+                double raw = inp.Link == LinkState.Live && Geo.IsFinite(gs) && gs >= EtaMinSpeed ? dist / gs : double.NaN;
+                s.InfoEta = TextCache.Clock(_eta.Update(raw, inp.NowSec, nav.Key));
+            }
+            if (dist <= vs.ArrivalM)
+            {
+                s.Arrival = true;
+                double ph = Geo.IsFinite(inp.NowSec) ? inp.NowSec * 1.5 : 0;
+                s.Pulse = (float)(0.5 + 0.5 * Math.Sin(ph * 2 * Math.PI));
+            }
+        }
 
-            // decorations
+        /// <summary>North arrow position, span text, and the scale bar in Focus.</summary>
+        void BuildDecorations(Scene s, ViewSettings vs, double span, float k)
+        {
             s.NorthX = 24 * k; s.NorthY = 26 * k;
             s.SpanM = span;
+            bool auto = Auto.Active || Auto.Held;
             if (vs.Mode == ViewMode.Ring)
             {
-                s.SpanText = Auto.Active || Auto.Held || SpanOverride > 0 ? TextCache.SpanAuto(span) : TextCache.Span(vs.ZoomIndex);
-                s.Range1Text = TextCache.Distance(span / 6.0);
-                s.Range2Text = TextCache.Distance(span / 3.0);
-                s.Range3Text = null;
+                s.SpanText = auto ? TextCache.SpanAuto(span) : TextCache.Span(vs.ZoomIndex);
+                return;
             }
-            else
-            {
-                if (Auto.Active || Auto.Held) s.SpanText = TextCache.SpanAuto(span); // Focus: drawn bottom-right
-                double want = w * 0.25 * _mpp;
-                double nice = NiceLength(want);
-                s.ScaleVisible = true;
-                s.ScaleLen = (float)(nice / _mpp);
-                s.ScaleX = 14 * k; s.ScaleY = h - 12 * k;
-                s.ScaleText = TextCache.Distance(nice);
-                s.Range1Text = s.ScaleText;
-                s.Range2Text = TextCache.Distance(nice * 2);
-                s.Range3Text = TextCache.Distance(nice * 3);
-            }
+            if (auto) s.SpanText = TextCache.SpanAuto(span); // Focus: drawn bottom-right
+            double nice = NiceLength(s.W * 0.25 * _mpp);
+            s.ScaleVisible = true;
+            s.ScaleLen = (float)(nice / _mpp);
+            s.ScaleX = 14 * k; s.ScaleY = s.H - 12 * k;
+            s.ScaleText = TextCache.Distance(nice);
+        }
 
-            if (inp.Link == LinkState.NoData && !vp) s.StatusText = "NO DATA";
-            else if (inp.Link == LinkState.Lost) s.StatusText = "LINK LOST";
-            else if (inp.Link == LinkState.Stale) s.StatusText = "LINK STALE";
-            else if (!vp) s.StatusText = "NO GPS";
-            else if (m.Count == 0) s.StatusText = "NO MISSION";
-
-            s.Hash = ComputeHash(s);
+        static string StatusFor(LinkState link, bool vp, int missionCount)
+        {
+            if (link == LinkState.NoData && !vp) return "NO DATA";
+            if (link == LinkState.Lost) return "LINK LOST";
+            if (link == LinkState.Stale) return "LINK STALE";
+            if (!vp) return "NO GPS";
+            if (missionCount == 0) return "NO MISSION";
+            return null;
         }
 
         void PrepareFrame(Mission m, bool vp, double vlat, double vlon)
@@ -300,7 +309,6 @@ namespace MissionMap.Core
                 _e = new double[c]; _n = new double[c];
             }
             for (int i = 0; i < m.Count; i++) _frame.ToLocal(m.Lat[i], m.Lon[i], out _e[i], out _n[i]);
-            if (m.HasHome) _frame.ToLocal(m.HomeLat, m.HomeLon, out _homeE, out _homeN);
             _missionVersion = m.Version;
         }
 
@@ -319,10 +327,9 @@ namespace MissionMap.Core
         }
 
         void BuildLegs(Scene s, Mission m, int target, bool focusOnly, bool vp, double vsx, double vsy,
-                       double vlat, double vlon, float x0, float y0, float x1, float y1, float k)
+                       float x0, float y0, float x1, float y1)
         {
             s.EnsureLegs(m.Count + 2);
-            s.EnsureLabels(m.Count + 2);
             for (int i = 0; i < m.Count; i++)
             {
                 double px, py;
@@ -351,8 +358,7 @@ namespace MissionMap.Core
                 LegKind kind = target < 0 ? LegKind.Future : i < target ? LegKind.Done : i == target + 1 ? LegKind.Next : LegKind.Future;
                 double sx, sy;
                 ToScreen(_e[i - 1], _n[i - 1], out sx, out sy);
-                if (AddLeg(s, sx, sy, px, py, kind, x0, y0, x1, y1) && (kind == LegKind.Future || kind == LegKind.Next))
-                    AddLabel(s, m.Lat[i - 1], m.Lon[i - 1], m.Lat[i], m.Lon[i], false, k);
+                AddLeg(s, sx, sy, px, py, kind, x0, y0, x1, y1);
             }
         }
 
@@ -364,59 +370,6 @@ namespace MissionMap.Core
             s.LX1[j] = (float)ax; s.LY1[j] = (float)ay; s.LX2[j] = (float)bx; s.LY2[j] = (float)by; s.LKind[j] = kind;
             s.LegCount = j + 1;
             return true;
-        }
-
-        /// <summary>Label for the leg just added (uses its clipped, visible part).</summary>
-        void AddLabel(Scene s, double lat1, double lon1, double lat2, double lon2, bool active, float k)
-        {
-            int li = s.LegCount - 1;
-            float ax = s.LX1[li], ay = s.LY1[li], bx = s.LX2[li], by = s.LY2[li];
-            // keep the label inside the real view, not the padded clip area
-            double cax = ax, cay = ay, cbx = bx, cby = by;
-            float vx0, vy0, vx1, vy1;
-            if (s.Mode == ViewMode.Ring) { vx0 = s.Cx - s.R; vy0 = s.Cy - s.R; vx1 = s.Cx + s.R; vy1 = s.Cy + s.R; }
-            else { vx0 = 0; vy0 = 0; vx1 = s.W; vy1 = s.H; }
-            if (!Clip(ref cax, ref cay, ref cbx, ref cby, vx0, vy0, vx1, vy1)) return;
-            double dx = cbx - cax, dy = cby - cay;
-            double len = Math.Sqrt(dx * dx + dy * dy);
-            if (len < 70 * k) return;
-            double nx = -dy / len;
-            // mostly vertical line: whole label to its right; otherwise centred above it.
-            // The shift is horizontal/vertical with enough clearance for the slope, so text never crosses the line.
-            double ux = dx / len, uy = dy / len;
-            sbyte side;
-            double mx = (cax + cbx) / 2, my = (cay + cby) / 2;
-            // active leg: keep the label off the side where the predicted path (course) runs
-            bool courseRight = active && Geo.IsFinite(_cdx) && (_cdx * -uy + _cdy * ux) > 0;
-            if (Math.Abs(nx) >= 0.6)
-            {
-                double off = 8 * k + 8 * k * Math.Min(1.5, Math.Abs(ux / uy));
-                if (courseRight) { side = -1; mx -= off; } else { side = 1; mx += off; }
-            }
-            else
-            {
-                double off = 9 * k + LabelWidthPx * k / 2 * Math.Min(1.5, Math.Abs(uy / ux));
-                bool courseUp = active && Geo.IsFinite(_cdy) && _cdy < 0;
-                side = 0;
-                my += courseUp ? off : -off;
-            }
-            double half = LabelWidthPx * k / 2;
-            double lx0 = side > 0 ? mx : side < 0 ? mx - 2 * half : mx - half, lx1 = side > 0 ? mx + 2 * half : side < 0 ? mx : mx + half;
-            if (s.Mode == ViewMode.Ring)
-            {
-                double lim = s.R - 30 * k;
-                if (lim < 0) return;
-                double dy0 = my - s.Cy, e0 = lx0 - s.Cx, e1 = lx1 - s.Cx;
-                if (e0 * e0 + dy0 * dy0 > lim * lim || e1 * e1 + dy0 * dy0 > lim * lim) return;
-            }
-            else if (lx0 < 6 * k || lx1 > s.W - 44 * k || my < 12 * k || my > s.H - 26 * k) return;
-            int j = s.LabelCount;
-            if (j >= s.LbX.Length) return;
-            s.LbX[j] = (float)mx; s.LbY[j] = (float)my; s.LbSide[j] = side;
-            s.LbA[j] = TextCache.Bearing(Geo.BearingDeg(lat1, lon1, lat2, lon2));
-            s.LbB[j] = TextCache.Distance(Geo.DistanceM(lat1, lon1, lat2, lon2));
-            s.LbActive[j] = active;
-            s.LabelCount = j + 1;
         }
 
         void BuildDots(Scene s, Mission m, int target, bool focusOnly, float x0, float y0, float x1, float y1, float k)
@@ -453,7 +406,7 @@ namespace MissionMap.Core
             return x >= inset && y >= inset && x <= s.W - inset && y <= s.H - inset;
         }
 
-        void BuildHints(Scene s, Mission m, int target, ViewSettings vs, bool vp, double vlat, double vlon, float k)
+        void BuildHints(Scene s, Mission m, int target, ViewSettings vs, bool vp, float k)
         {
             int n = ViewSettings.NormHints(vs.Hints);
             int first = target < 0 ? 0 : target;
@@ -487,11 +440,7 @@ namespace MissionMap.Core
                 }
                 else
                 {
-                    double t = double.MaxValue;
-                    if (dx > 1e-9) t = Math.Min(t, (s.W - margin - ox) / dx);
-                    if (dx < -1e-9) t = Math.Min(t, (margin - ox) / dx);
-                    if (dy > 1e-9) t = Math.Min(t, (s.H - margin - oy) / dy);
-                    if (dy < -1e-9) t = Math.Min(t, (margin - oy) / dy);
+                    double t = RayToRect(ox, oy, dx, dy, s.W, s.H, margin);
                     if (t == double.MaxValue || t < 0) continue;
                     tx = ox + dx * t; ty = oy + dy * t;
                 }
@@ -508,11 +457,8 @@ namespace MissionMap.Core
                 s.HX[j] = (float)tx; s.HY[j] = (float)ty;
                 s.HAngDeg[j] = (float)(Math.Atan2(dy, dx) * 180.0 / Math.PI);
                 s.HBX[j] = (float)bx; s.HBY[j] = (float)by;
-                s.HLX[j] = (float)(bx - dx * 36 * k); s.HLY[j] = (float)(by - dy * 36 * k);
                 s.HHome[j] = home;
                 s.HNum[j] = home ? "H" : TextCache.Int(m.Seq[i]);
-                double hl = home ? _hLat : m.Lat[i], hn = home ? _hLon : m.Lon[i];
-                s.HDist[j] = vp ? TextCache.Distance(Geo.DistanceM(vlat, vlon, hl, hn)) : TextCache.Unknown;
                 s.HTarget[j] = home ? s.ReturningHome : i == target;
                 s.HintCount = j + 1;
             }
@@ -523,32 +469,28 @@ namespace MissionMap.Core
             return mode != null && string.Equals(mode.Trim(), name, StringComparison.OrdinalIgnoreCase);
         }
 
-        readonly System.Collections.Generic.Dictionary<string, string> _modeLabels = new System.Collections.Generic.Dictionary<string, string>(16);
-
-        /// <summary>Upper-case chip text for every mode except AUTO (cached per Mission Planner string).</summary>
-        string ModeLabel(string mode)
+        static bool IsRtl(string mode)
         {
-            if (string.IsNullOrEmpty(mode) || IsMode(mode, "AUTO")) return null;
-            string r;
-            if (_modeLabels.TryGetValue(mode, out r)) return r;
-            if (_modeLabels.Count > 64) _modeLabels.Clear();
-            var t = mode.Trim();
-            if (t.Length > 16) t = t.Substring(0, 16);
-            r = IsMode(t, "RTL") || IsMode(t, "SmartRTL") || IsMode(t, "SMART_RTL") ? "RTL  ›  HOME" : t.ToUpperInvariant();
-            _modeLabels[mode] = r;
-            return r;
+            return IsMode(mode, "RTL") || IsMode(mode, "SmartRTL") || IsMode(mode, "SMART_RTL");
         }
 
-        /// <summary>Predicted straight path for 20 s in 1 s steps (ticks at 10 s and 20 s are drawn on it).</summary>
         /// <summary>Screen distance from the drone along a screen angle to the edge of the map (ring: inside the band).</summary>
         double EdgeDist(Scene s, double screenDeg, int w, int h, float k)
         {
             if (s.Mode == ViewMode.Ring) return Math.Max(20 * k, s.R - 30 * k);
-            double a = screenDeg * Math.PI / 180.0, dx = Math.Sin(a), dy = -Math.Cos(a), t = double.MaxValue;
-            double m = 4 * k;
-            if (dx > 1e-9) t = Math.Min(t, (w - m - _ax) / dx); else if (dx < -1e-9) t = Math.Min(t, (m - _ax) / dx);
-            if (dy > 1e-9) t = Math.Min(t, (h - m - _ay) / dy); else if (dy < -1e-9) t = Math.Min(t, (m - _ay) / dy);
-            if (!Geo.IsFinite(t) || t < 20 * k) t = 20 * k;
+            double a = screenDeg * Math.PI / 180.0;
+            double t = RayToRect(_ax, _ay, Math.Sin(a), -Math.Cos(a), w, h, 4 * k);
+            return !Geo.IsFinite(t) || t < 20 * k ? 20 * k : t;
+        }
+
+        /// <summary>Distance along the unit direction (dx, dy) from (ox, oy) to the border of the w×h rectangle shrunk by margin. MaxValue if the direction is zero.</summary>
+        static double RayToRect(double ox, double oy, double dx, double dy, double w, double h, double margin)
+        {
+            double t = double.MaxValue;
+            if (dx > 1e-9) t = Math.Min(t, (w - margin - ox) / dx);
+            else if (dx < -1e-9) t = Math.Min(t, (margin - ox) / dx);
+            if (dy > 1e-9) t = Math.Min(t, (h - margin - oy) / dy);
+            else if (dy < -1e-9) t = Math.Min(t, (margin - oy) / dy);
             return t;
         }
 
@@ -618,8 +560,7 @@ namespace MissionMap.Core
                     h = Mix(h, Q(s.LX1[i])); h = Mix(h, Q(s.LY1[i])); h = Mix(h, Q(s.LX2[i])); h = Mix(h, Q(s.LY2[i])); h = Mix(h, (int)s.LKind[i]);
                 }
                 for (int i = 0; i < s.DotCount; i++) { h = Mix(h, Q(s.DX[i])); h = Mix(h, Q(s.DY[i])); h = Mix(h, (int)s.DKind[i]); h = Mix(h, Ref(s.DText[i])); }
-                for (int i = 0; i < s.LabelCount; i++) { h = Mix(h, Q(s.LbX[i])); h = Mix(h, Q(s.LbY[i])); h = Mix(h, Ref(s.LbA[i])); h = Mix(h, Ref(s.LbB[i])); h = Mix(h, s.LbSide[i]); }
-                for (int i = 0; i < s.HintCount; i++) { h = Mix(h, Q(s.HX[i])); h = Mix(h, Q(s.HY[i])); h = Mix(h, Ref(s.HNum[i])); h = Mix(h, Ref(s.HDist[i])); h = Mix(h, s.HTarget[i] ? 1 : 0); }
+                for (int i = 0; i < s.HintCount; i++) { h = Mix(h, Q(s.HX[i])); h = Mix(h, Q(s.HY[i])); h = Mix(h, Ref(s.HNum[i])); h = Mix(h, s.HTarget[i] ? 1 : 0); }
                 h = Mix(h, s.HasVehicle ? 1 : 0); h = Mix(h, s.HasHeading ? 1 : 0); h = Mix(h, s.CourseVisible ? 1 : 0);
                 h = Mix(h, Q(s.VX)); h = Mix(h, Q(s.VY)); h = Mix(h, Q(s.VAngDeg * 5)); h = Mix(h, Q(s.CourseX)); h = Mix(h, Q(s.CourseY));
                 h = Mix(h, s.HeadingMarkVisible ? Q(s.HeadingMarkDeg * 5) : -1);
@@ -627,10 +568,10 @@ namespace MissionMap.Core
                 h = Mix(h, s.CourseMarkVisible ? Q(s.CourseMarkDeg * 5) : -1);
                 h = Mix(h, Ref(s.ScaleText)); h = Mix(h, Q(s.ScaleLen)); h = Mix(h, Ref(s.SpanText)); h = Mix(h, Ref(s.StatusText)); h = Mix(h, Ref(s.HeadingText));
                 h = Mix(h, s.InfoVisible ? 1 : 0); h = Mix(h, Ref(s.InfoWp)); h = Mix(h, Ref(s.InfoBrg)); h = Mix(h, Ref(s.InfoDist)); h = Mix(h, Ref(s.InfoEta));
-                h = Mix(h, s.TurnVisible ? s.TurnDir + 2 : 0); h = Mix(h, Ref(s.TurnText)); h = Mix(h, s.Arrival ? Q(s.Pulse * 20) : -1);
+                h = Mix(h, s.Arrival ? Q(s.Pulse * 20) : -1);
                 h = Mix(h, s.ButtonsVisible ? 1 : 0);
                 for (int i = 0; i < s.PredCount; i++) { h = Mix(h, Q(s.PredX[i])); h = Mix(h, Q(s.PredY[i])); }
-                h = Mix(h, Ref(s.ModeText)); h = Mix(h, s.ReturningHome ? 1 : 0); h = Mix(h, s.Landing ? 1 : 0);
+                h = Mix(h, s.ReturningHome ? 1 : 0); h = Mix(h, s.Landing ? 1 : 0);
                 h = Mix(h, s.LinkBack ? 1 : 0);
                 return h;
             }

@@ -22,13 +22,12 @@ namespace MissionMap.Plugin
         public const string Folder = "MissionMapPlugin";
         public const string LogTag = "MissionMap";
 #endif
-        public static string Version
+        public static readonly string Version = ReadVersion();
+
+        static string ReadVersion()
         {
-            get
-            {
-                try { return typeof(Edition).Assembly.GetName().Version.ToString(3); }
-                catch (Exception) { return "0.0.0"; }
-            }
+            try { return typeof(Edition).Assembly.GetName().Version.ToString(3); }
+            catch (Exception) { return "0.0.0"; }
         }
     }
 
@@ -140,8 +139,8 @@ namespace MissionMap.Plugin
                 var p = FilePath;
                 var tmp = p + ".tmp";
                 File.WriteAllText(tmp, s.Serialize(), Encoding.UTF8);
-                if (File.Exists(p)) File.Delete(p);
-                File.Move(tmp, p);
+                if (File.Exists(p)) File.Replace(tmp, p, null); // atomic: never leaves a moment without a settings file
+                else File.Move(tmp, p);
                 return true;
             }
             catch (Exception ex)

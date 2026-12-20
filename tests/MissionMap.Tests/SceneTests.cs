@@ -74,8 +74,6 @@ namespace MissionMap.Tests
                 if (s.LKind[i] == LegKind.Done) done++;
             }
             Assert.AreEqual(1, active); Assert.AreEqual(1, planned); Assert.IsTrue(done >= 2);
-            // 1.3.3: bearing and distance to the target only in the info line, never on the active leg
-            for (int i = 0; i < s.LabelCount; i++) Assert.IsFalse(s.LbActive[i], "no label on the active leg");
             var vs2 = new ViewSettings { AutoZoom = false, ZoomIndex = 5, InfoLine = true };
             var s2 = Build(m, T.Vehicle(1068, 390, 352, 5), vs2);
             Assert.AreEqual("351°", s2.InfoBrg); Assert.AreEqual("172 m", s2.InfoDist);
@@ -319,7 +317,7 @@ namespace MissionMap.Tests
                 for (int i = 0; i < s.DotCount; i++)
                     if (!T.Finite(s.DX[i]) || !T.Finite(s.DY[i])) Assert.IsTrue(false, "non-finite dot at iteration " + iter);
                 for (int i = 0; i < s.HintCount; i++)
-                    if (!T.Finite(s.HX[i]) || !T.Finite(s.HBX[i]) || !T.Finite(s.HLX[i])) Assert.IsTrue(false, "non-finite hint at iteration " + iter);
+                    if (!T.Finite(s.HX[i]) || !T.Finite(s.HBX[i])) Assert.IsTrue(false, "non-finite hint at iteration " + iter);
                 if (s.HasVehicle && (!T.Finite(s.VX) || !T.Finite(s.CourseX) || !T.Finite(s.HeadX))) Assert.IsTrue(false, "non-finite vehicle at iteration " + iter);
             }
         }

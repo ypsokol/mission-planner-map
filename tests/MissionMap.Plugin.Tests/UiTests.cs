@@ -624,6 +624,23 @@ namespace MissionMap.Plugin.Tests
         }
 
         [Test]
+        public void TimerSpeedsUpAgainAfterFaultBurst()
+        {
+            bool fail = true;
+            var w = U.Make(new ViewSettings(), 300, 300, 1f, U.Default());
+            w.SampleSource = t => { if (fail) throw new InvalidOperationException("boom"); return VehicleSample.Unknown(); };
+            var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var tick = typeof(MapWindow).GetMethod("OnTick", bf);
+            var timer = (Timer)typeof(MapWindow).GetField("_timer", bf).GetValue(w);
+            for (int i = 0; i < 50; i++) tick.Invoke(w, new object[] { null, EventArgs.Empty });
+            Assert.AreEqual(2000, timer.Interval, "slowed after 50 faults in a row");
+            fail = false;
+            tick.Invoke(w, new object[] { null, EventArgs.Empty });
+            Assert.AreEqual(100, timer.Interval, "back to normal after one good tick");
+            U.Close(w);
+        }
+
+        [Test]
         public void SettingsPersistedThroughHook()
         {
             ViewSettings saved = null;

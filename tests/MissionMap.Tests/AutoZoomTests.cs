@@ -176,7 +176,6 @@ namespace MissionMap.Tests
             var v = T.Vehicle(1068, 390, 250, 5); v.Mode = "RTL";
             var s = Build(v);
             Assert.IsTrue(s.ReturningHome);
-            Assert.AreEqual("RTL  ›  HOME", s.ModeText);
             Assert.AreEqual("HOME", s.InfoWp);
             Assert.AreEqual("1.1 km", s.InfoDist);
             int active = 0, other = 0;
@@ -186,7 +185,6 @@ namespace MissionMap.Tests
             bool homeTarget = false, wpTarget = false;
             for (int i = 0; i < s.DotCount; i++) { if (s.DKind[i] == DotKind.HomeTarget) homeTarget = true; if (s.DKind[i] == DotKind.Target) wpTarget = true; }
             Assert.IsTrue(homeTarget); Assert.IsFalse(wpTarget);
-            Assert.IsTrue(s.TurnVisible);
         }
 
         [Test]
@@ -215,17 +213,17 @@ namespace MissionMap.Tests
         {
             var v = T.Vehicle(1040, 556, 30, 5, 0.3); v.Mode = "Land";
             var s = Build(v);
-            Assert.IsTrue(s.Landing); Assert.AreEqual("LAND", s.ModeText);
-            Assert.IsFalse(s.InfoVisible); Assert.IsFalse(s.TurnVisible);
+            Assert.IsTrue(s.Landing);
+            Assert.IsFalse(s.InfoVisible);
             for (int i = 0; i < s.LegCount; i++) Assert.AreEqual(LegKind.Done, s.LKind[i]);
             v.Mode = "Loiter";
             s = Build(v);
-            Assert.AreEqual("LOITER", s.ModeText); Assert.IsFalse(s.ReturningHome);
+            Assert.IsFalse(s.Landing); Assert.IsFalse(s.ReturningHome);
             Assert.AreEqual("WP 5", s.InfoWp);
             v.Mode = "Auto";
-            Assert.IsTrue(Build(v).ModeText == null, "AUTO: no chip");
+            Assert.IsFalse(Build(v).ReturningHome);
             v.Mode = null;
-            Assert.IsTrue(Build(v).ModeText == null);
+            Assert.IsFalse(Build(v).Landing);
         }
 
         [Test]

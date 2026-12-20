@@ -2,7 +2,7 @@ namespace MissionMap.Core
 {
     public enum LegKind : byte { Done = 0, Planned = 1, Active = 2, Future = 3, Next = 4 }
     public enum DotKind : byte { Done = 0, Target = 1, Future = 2, Home = 3, HomeTarget = 4 }
-    public enum Hit { None = 0, Menu = 1, ZoomIn = 2, ZoomOut = 3 }
+    public enum Hit { None = 0, Menu = 1 }
 
     public struct Btn
     {
@@ -46,19 +46,11 @@ namespace MissionMap.Core
         public DotKind[] DKind = new DotKind[64];
         public string[] DText = new string[64];
 
-        // leg labels "A  B": LbSide +1 = text starts at X, -1 = text ends at X, 0 = centred on X
-        public int LabelCount;
-        public float[] LbX = new float[64], LbY = new float[64];
-        public sbyte[] LbSide = new sbyte[64];
-        public string[] LbA = new string[64], LbB = new string[64];
-        public bool[] LbActive = new bool[64];
-
         // edge hints
         public int HintCount;
         public float[] HX = new float[64], HY = new float[64], HAngDeg = new float[64];
         public float[] HBX = new float[64], HBY = new float[64]; // number badge centre
-        public float[] HLX = new float[64], HLY = new float[64]; // distance text centre
-        public string[] HNum = new string[64], HDist = new string[64];
+        public string[] HNum = new string[64];
         public bool[] HTarget = new bool[64];
         public bool[] HHome = new bool[64];
 
@@ -78,25 +70,17 @@ namespace MissionMap.Core
         public string HeadingText;
         /// <summary>View span in metres (ring diameter / focus short side).</summary>
         public double SpanM;
-        /// <summary>Range-ring labels (1/3 and 2/3 of the ring radius, or 1x/2x/3x the scale bar).</summary>
-        public string Range1Text, Range2Text, Range3Text;
 
-        public Btn MenuBtn, ZoomInBtn, ZoomOutBtn;
+        public Btn MenuBtn;
         /// <summary>Set by the window: buttons fade out when the mouse is away.</summary>
         public bool ButtonsVisible = true;
 
         // pilot readouts
         public bool InfoVisible;
         public string InfoWp, InfoBrg, InfoDist, InfoEta;
-        public bool TurnVisible;
-        /// <summary>-1 turn left, +1 turn right, 0 on course.</summary>
-        public int TurnDir;
-        public string TurnText;
         public bool Arrival;
         /// <summary>0..1 pulse phase while arriving.</summary>
         public float Pulse;
-        /// <summary>Signed degrees to turn toward the target (negative = left); NaN when unknown.</summary>
-        public float TurnDeg = float.NaN;
 
         // predicted straight path, 1 s steps up to 20 s
         public const int PredMax = 21;
@@ -106,7 +90,6 @@ namespace MissionMap.Core
         public readonly float[] PredX = new float[PredMax], PredY = new float[PredMax];
 
         // flight mode
-        public string ModeText;
         public bool ReturningHome, Landing;
 
         /// <summary>Packets came back a moment ago (green "LINK BACK").</summary>
@@ -128,19 +111,12 @@ namespace MissionMap.Core
             DX = new float[c]; DY = new float[c]; DKind = new DotKind[c]; DText = new string[c];
         }
 
-        internal void EnsureLabels(int n)
-        {
-            if (LbX.Length >= n) return;
-            int c = Grow(LbX.Length, n);
-            LbX = new float[c]; LbY = new float[c]; LbSide = new sbyte[c]; LbA = new string[c]; LbB = new string[c]; LbActive = new bool[c];
-        }
-
         internal void EnsureHints(int n)
         {
             if (HX.Length >= n) return;
             int c = Grow(HX.Length, n);
             HX = new float[c]; HY = new float[c]; HAngDeg = new float[c]; HBX = new float[c]; HBY = new float[c];
-            HLX = new float[c]; HLY = new float[c]; HNum = new string[c]; HDist = new string[c]; HTarget = new bool[c]; HHome = new bool[c];
+            HNum = new string[c]; HTarget = new bool[c]; HHome = new bool[c];
         }
 
         static int Grow(int cur, int n) { int c = cur < 16 ? 16 : cur; while (c < n) c *= 2; return c; }
@@ -149,8 +125,6 @@ namespace MissionMap.Core
         {
             float slop = 4 * K;
             if (MenuBtn.Contains(x, y, slop)) return Hit.Menu;
-            if (ZoomInBtn.Contains(x, y, slop)) return Hit.ZoomIn;
-            if (ZoomOutBtn.Contains(x, y, slop)) return Hit.ZoomOut;
             return Hit.None;
         }
     }

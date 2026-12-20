@@ -14,7 +14,7 @@ navigates to the waypoints without the Mission Planner map. Opened from the Flig
     `TelemetryFilter` (sanitise, `LinkTracker` on own monotonic clock from changes of `lastvalidpacket`,
     `AngleSmoother` tau 0.12 s for display heading, course-line `Hysteresis` show ≥1.5 m/s hide <0.8 m/s for 2 s,
     resets on disarm / link loss / gap >2 s / time back, keeps last good values when link not live),
-    `SceneBuilder` → `Scene` (all screen primitives; Liang–Barsky clipping; labels; hints; hash),
+    `SceneBuilder` → `Scene` (all screen primitives; Liang–Barsky clipping; hints; hash),
     `ViewSettings` (parse never throws), `TextCache` (lazy, bounded preformatted strings → no allocations).
 * `src/MissionMap.Plugin`
   * `MissionMapPlugin` — Init/Loaded/Loop/Exit, one entry in `Host.FDMenuMap` (map right-click). Owner chose: no
@@ -28,12 +28,15 @@ navigates to the waypoints without the Mission Planner map. Opened from the Flig
     (`WindowHit`), swallows NC double-click/system menu, 100 ms timer, mission read 1 Hz, render to
     `Format32bppRgb` back buffer only when `Scene.Hash` changes, OnPaint blits the clip rect. Settings saved 2 s
     after a change and on hide/exit. 50 consecutive tick faults → timer slows to 2 s.
+    Split in partials: `MapWindow.cs` (lifecycle, timer, input), `.Menu.cs` (≡ menu), `.Screens.cs` (monitors, full screen, DPI).
+    `SceneBuilder.Build` is a short list of steps (`ResetScene`, `ResolveNav`, `ChooseSpan`, `SetViewport`, `BuildMap`, `BuildVehicle`, `BuildReadouts`, `BuildDecorations`).
   * `Renderer` + `Theme` — GDI+, pens/brushes/fonts per scale+theme, text widths cached, AntiAliasGridFit (no
     ClearType). Shipped theme: `Theme.DaylightDarkNav()` (E2); overlay = `Theme.OverlayOf(E2)` with key colour
-    `Theme.OverlayKey` (1,0,1), casings and text halos. Other themes (Classic, HUD, Avionics, Night, Clean,
-    Daylight, Blueprint, Bold, Minimal, E1, E3) exist for design previews (`tools/DesignPreview`), not in the menu.
-    Ring band + range circles cached in an opaque bitmap (`EnsureStatic`); range labels drawn per frame.
-  * Pilot readouts are computed in `SceneBuilder`: info line, turn cue (|diff| < 2° = on course), arrival
+    `Theme.OverlayKey` (1,0,1), casings and text halos. Other designs (Classic, HUD, Avionics, Night, Clean,
+    Blueprint, Bold, Minimal, High) live only in `tools/DesignPreview/PreviewThemes.cs` and are not compiled into the plugin.
+    The plugin keeps `Daylight` → `DaylightDark` → `DaylightDarkNav` (the shipped E2) and the two overlay derivations.
+    Ring band + range circles cached in an opaque bitmap (`EnsureStatic`); range circles have no labels (1.3.4).
+  * Pilot readouts are computed in `SceneBuilder`: info line, arrival
     (`ViewSettings.ArrivalM`, default 30 m, pulse 1.5 Hz from `FrameInput.NowSec`), home hint (`Scene.HHome`,
     waypoint hints first so the target wins overlaps), ETA via `Countdown` (tau 1.5 s, > 25 % and > 5 s jumps).
   * Window: full screen (menu or double-click; windowed bounds kept in settings while full screen; monitor by
@@ -44,9 +47,8 @@ navigates to the waypoints without the Mission Planner map. Opened from the Flig
 * 1.3.3 (owner): no label on the active leg (info line has bearing/distance); nose line = `Renderer.DrawNose` yellow
   dashes (14k on / 9k off, 3.4 px on a 6.6 px dark casing, `Theme.Nose`), drawn after the prediction. Both lines end
   at `SceneBuilder.EdgeDist` (ring R − 30k, Focus window edge − 4k). Prediction = line to CourseX/Y + ticks in
-  PredX/PredY every `PredStepSec` (10/30/60 s, ≥ 26k px apart); `PredictSec` no longer limits the length.
-* 1.3.4 (owner): no distance text inside (Renderer skips DrawLabels, range labels, hint distances; scene still
-  computes them). `Theme.LinesUnder` (E2 on): `DrawLines` after legs, before dots. Rim arrows: `DrawRimMarks`,
+  PredX/PredY every `PredStepSec` (10/30/60 s, ≥ 26k px apart); time does not limit the length.
+* 1.3.4 (owner): no distance text inside (leg labels, range labels, hint distances, turn cue and mode chip: code deleted in the post-1.3.4 cleanup). `Theme.LinesUnder` (E2 on): `DrawLines` after legs, before dots. Rim arrows: `DrawRimMarks`,
   RimHalf 11k / RimHeight 17k, 2.5k dark outline, stacking levels by angular clash (heading, course, target).
   Other designs kept as switches for previews: `NoseMode` 1 short / 2 rim only, `GhostTail`.
 * Satellite map work exists separately as 1.4.0 (built on 1.3.2); this 1.3.x line has no map.
@@ -62,7 +64,7 @@ navigates to the waypoints without the Mission Planner map. Opened from the Flig
   So in overlay themes `Renderer.SetQuality` turns anti-aliasing OFF (shapes and text), all alphas are opaque
   (target halo, arrival pulse), free text uses `PlateTxt` (dark plate). Band 26 px (38 px only in 1.3.2, owner asked for it
   back); overlay compass numbers at R − 19k instead of R − 22k so they sit fully on the band. Test `EdgeColours` guards it (≤ 24 exact colours next to the key).
-* Owner removed the mode chip and the +/- buttons (Scene.ZoomIn/OutBtn have R = 0).
+* Owner removed the mode chip and the +/- buttons; their code is gone (only the ≡ menu button remains: `Hit.Menu`).
 
 ## Backgrounds (1.3.1)
 * `ViewSettings.Background` Solid / Transparent / RingOnly (`Overlay` is a compatibility property). Window picks
@@ -73,7 +75,7 @@ navigates to the waypoints without the Mission Planner map. Opened from the Flig
 ## Modes and link (1.3)
 * `SceneBuilder` reads `VehicleSample.Mode`: RTL/SmartRTL/SMART_RTL → `ReturningHome` (needs a home: vehicle
   HomeLocation else mission seq 0): target = m.Count internally (all legs Done), active leg + label vehicle→home,
-  `DotKind.HomeTarget`, home hint is the target. LAND → `Landing`, no target. `ModeLabel` caches chip text.
+  `DotKind.HomeTarget`, home hint is the target. LAND → `Landing`, no target.
 * Link: renderer `DrawLink` pill only (no timer). `TelemetryFilter` sets `LinkBack` for 2 s after Stale/Lost → Live.
 * Owner chose (Dec 2026): straight bold prediction (no curve), no flown trail, no XTE, no steering bar/chevron/corridor,
   no overlay variants O1–O3, no turn cue under the drone, heading without box, satellite map not now.

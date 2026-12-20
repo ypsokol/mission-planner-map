@@ -33,23 +33,6 @@ namespace MissionMap.Tests
         }
 
         [Test]
-        public void TurnCueDirectionAndOnCourse()
-        {
-            var m = T.Mission(T.DesignMission());
-            var b = new SceneBuilder();
-            var s = Build(b, m, T.Vehicle(1068, 390, 5, 5), new ViewSettings());       // target at 351°, nose 5°
-            Assert.IsTrue(s.TurnVisible); Assert.AreEqual(-1, s.TurnDir); Assert.AreEqual("14°", s.TurnText);
-            s = Build(b, m, T.Vehicle(1068, 390, 340, 5), new ViewSettings());
-            Assert.AreEqual(1, s.TurnDir); Assert.AreEqual("11°", s.TurnText);
-            s = Build(b, m, T.Vehicle(1068, 390, 352, 5), new ViewSettings());
-            Assert.AreEqual(0, s.TurnDir, "within 2° counts as on course");
-            s = Build(b, m, T.Vehicle(1068, 390, double.NaN, 5), new ViewSettings());
-            Assert.IsFalse(s.TurnVisible);
-            s = Build(b, m, T.Vehicle(1068, 390, 171, 5), new ViewSettings());          // target behind
-            Assert.AreEqual("180°", s.TurnText);
-        }
-
-        [Test]
         public void ArrivalPulseInsideDistance()
         {
             var m = T.Mission(T.DesignMission());
@@ -75,7 +58,6 @@ namespace MissionMap.Tests
             for (int i = 0; i < s.HintCount; i++) if (s.HHome[i]) home = i;
             Assert.IsTrue(home >= 0, "home hinted");
             Assert.AreEqual("H", s.HNum[home]);
-            Assert.AreEqual("1.1 km", s.HDist[home]);
             Assert.IsFalse(s.HTarget[home]);
             // zoomed out so home is inside the ring: drawn as the H dot, no hint
             s = Build(new SceneBuilder(), m, T.Vehicle(1068, 390, 352, 5), new ViewSettings { AutoZoom = false, ZoomIndex = 9 });
@@ -152,8 +134,6 @@ namespace MissionMap.Tests
             Assert.AreEqual("1:02:03", TextCache.Clock(3723));
             Assert.AreEqual("--:--", TextCache.Clock(double.NaN));
             Assert.AreEqual("--:--", TextCache.Clock(40000));
-            Assert.AreEqual("14°", TextCache.Deg(-14));
-            Assert.AreEqual("180°", TextCache.Deg(999));
             Assert.AreEqual("WP 12", TextCache.Wp(12));
             Assert.IsTrue(ReferenceEquals(TextCache.Clock(14.2), TextCache.Clock(13.8)));
         }

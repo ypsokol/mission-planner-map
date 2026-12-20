@@ -54,17 +54,8 @@ namespace MissionMap.Core
             return _span[z];
         }
 
-        static readonly string[] _deg = new string[181];
         static readonly string[] _clock = new string[36000];
         static readonly string[] _wp = new string[10000];
-
-        /// <summary>"14°" for 0..180.</summary>
-        public static string Deg(int v)
-        {
-            if (v < 0) v = -v;
-            if (v > 180) v = 180;
-            return _deg[v] ?? (_deg[v] = v.ToString(CultureInfo.InvariantCulture) + "°");
-        }
 
         /// <summary>"0:14", "12:05", "1:02:03"; "--:--" when unknown or over 10 h.</summary>
         public static string Clock(double sec)

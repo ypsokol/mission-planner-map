@@ -13,7 +13,6 @@ namespace MissionMap.Plugin
     /// </summary>
     internal sealed class Renderer : IDisposable
     {
-        public static readonly Color Bg = Color.FromArgb(20, 22, 26);
         static readonly Color StatusYellow = Color.FromArgb(255, 210, 60);
         static readonly Color StatusRed = Color.FromArgb(255, 80, 70);
 
@@ -23,12 +22,12 @@ namespace MissionMap.Plugin
         Theme _t = Theme.DaylightDarkNav();
         Theme _builtFor;
         float _k = -1;
-        Font _fLabel, _fLabelBold, _fDot, _fDotBold, _fRing, _fRingBold, _fSmall, _fStatus, _fHdg;
+        Font _fDot, _fDotBold, _fRing, _fRingBold, _fSmall, _fStatus, _fHdg;
         Pen _penDone, _penFuture, _penPlanned, _penActive, _penActiveDim, _penGlow, _penHeading, _penCourse, _penRing, _penTick, _penBand,
             _penDotFuture, _penDotDone, _penDotTarget, _penDotTargetDim, _penHint, _penHintTarget, _penVehEdge, _penBtn, _penBtnGlyph,
             _penScale, _penMarkEdge, _penRange, _penNext, _penFar, _penCasing, _penHalo, _penPulse, _penHomeHint;
         SolidBrush _bFuture, _bDone, _bActive, _bActiveDim, _bCourse, _bDotFill, _bDoneFill, _bBtn, _bYellow, _bRed, _bText, _bTextDim,
-            _bVehicle, _bVehicleDim, _bRingText, _bCardinal, _bChip, _bHdgText, _bTargetMark, _bCourseMark, _bHeadingMark, _bRange, _bDotText, _bFar, _bHalo, _bPill;
+            _bVehicle, _bVehicleDim, _bRingText, _bCardinal, _bChip, _bHdgText, _bTargetMark, _bCourseMark, _bHeadingMark, _bDotText, _bFar, _bHalo, _bPill;
         Font _fInfo, _fInfoReg, _fChip;
         Pen _penPred, _penPredCase, _penPredTick;
         SolidBrush _bGreen;
@@ -39,8 +38,6 @@ namespace MissionMap.Plugin
         const string TxtLinkWeak = "LINK WEAK", TxtNoLink = "NO LINK", TxtLinkBack = "LINK BACK";
         readonly Dictionary<string, float> _wInfo = new Dictionary<string, float>(64), _wInfoReg = new Dictionary<string, float>(64);
         readonly StringFormat _sfCenter, _sfLeft, _sfTopLeft, _sfBottomLeft, _sfBottomRight;
-        readonly Dictionary<string, float> _wRegular = new Dictionary<string, float>(256);
-        readonly Dictionary<string, float> _wBold = new Dictionary<string, float>(256);
         readonly PointF[] _tri = new PointF[3];
         readonly PointF[] _quad = new PointF[4];
         GraphicsPath _ringClip;
@@ -82,82 +79,79 @@ namespace MissionMap.Plugin
             DisposeScaled();
             _k = k;
             _builtFor = _t;
-            _wRegular.Clear(); _wBold.Clear();
             var t = _t;
             float L = t.Line * k;
             var text = PickFamily(t.Fonts);
-            var num = PickFamily(t.NumberFonts);
+            var num = PickFamily(t.NumberFonts); // families are only needed while the fonts are made: disposed below
             float ts = t.TextScale;
-            _fLabel = MakeFont(num, 12f * k * ts, FontStyle.Regular);
-            _fLabelBold = MakeFont(num, 12.5f * k * ts, FontStyle.Bold);
-            _fDot = MakeFont(text, 11f * k * t.DotScale, FontStyle.Bold);
-            _fDotBold = MakeFont(text, 12.5f * k * t.DotScale, FontStyle.Bold);
-            _fRing = MakeFont(text, 11.5f * k * ts, FontStyle.Regular);
-            _fRingBold = MakeFont(text, 13f * k * ts, FontStyle.Bold);
-            _fSmall = MakeFont(num, 11f * k * ts, FontStyle.Regular);
-            _fStatus = MakeFont(text, 12f * k, FontStyle.Bold);
-            _fHdg = MakeFont(num, 15f * k, FontStyle.Bold);
+            _fDot = Own(MakeFont(text, 11f * k * t.DotScale, FontStyle.Bold));
+            _fDotBold = Own(MakeFont(text, 12.5f * k * t.DotScale, FontStyle.Bold));
+            _fRing = Own(MakeFont(text, 11.5f * k * ts, FontStyle.Regular));
+            _fRingBold = Own(MakeFont(text, 13f * k * ts, FontStyle.Bold));
+            _fSmall = Own(MakeFont(num, 11f * k * ts, FontStyle.Regular));
+            _fStatus = Own(MakeFont(text, 12f * k, FontStyle.Bold));
+            _fHdg = Own(MakeFont(num, 15f * k, FontStyle.Bold));
 
-            _penDone = RoundPen(t.Done, 2f * L);
-            _penFuture = RoundPen(t.Future, 2.2f * L);
-            _penNext = RoundPen(t.Future, 2.6f * L);
-            _penFar = RoundPen(t.FutureFar.IsEmpty ? t.Future : t.FutureFar, 2.0f * L);
-            _bFar = new SolidBrush(t.FutureFar.IsEmpty ? t.Future : t.FutureFar);
-            _penCasing = t.LegCasing ? RoundPen(t.CasingColor, 6.5f * L) : null;
-            _penPred = RoundPen(t.Course, 3f * L);
-            _penPredCase = RoundPen(t.CasingColor, 7f * L);
-            _penPredTick = RoundPen(t.Course, 2.4f * L);
-            _bGreen = new SolidBrush(StatusGreen);
-            _fChip = MakeFont(text, 13f * k, FontStyle.Bold);
+            _penDone = Own(RoundPen(t.Done, 2f * L));
+            _penFuture = Own(RoundPen(t.Future, 2.2f * L));
+            _penNext = Own(RoundPen(t.Future, 2.6f * L));
+            _penFar = Own(RoundPen(t.FutureFar.IsEmpty ? t.Future : t.FutureFar, 2.0f * L));
+            _bFar = Own(new SolidBrush(t.FutureFar.IsEmpty ? t.Future : t.FutureFar));
+            _penCasing = Own(t.LegCasing ? RoundPen(t.CasingColor, 6.5f * L) : null);
+            _penPred = Own(RoundPen(t.Course, 3f * L));
+            _penPredCase = Own(RoundPen(t.CasingColor, 7f * L));
+            _penPredTick = Own(RoundPen(t.Course, 2.4f * L));
+            _bGreen = Own(new SolidBrush(StatusGreen));
+            _fChip = Own(MakeFont(text, 13f * k, FontStyle.Bold));
             _wChip.Clear();
-            _penHalo = t.TargetHalo ? new Pen(t.IsOverlay ? Mix(t.Target, t.CasingColor, 0.45f) : Color.FromArgb(110, t.Target), 1.6f * k) : null;
-            _penPlanned = RoundPen(t.Planned, 1.3f * L);
-            _penActive = RoundPen(t.Active, 3.4f * L);
-            _penActiveDim = RoundPen(Mix(t.Active, t.Bg, 0.45f), 3.4f * L);
-            _penGlow = t.ActiveGlow.IsEmpty ? null : RoundPen(t.ActiveGlow, 11f * L);
-            _penNose = new Pen(t.Nose, t.NoseWidth * L); _penNoseDim = new Pen(t.Done, t.NoseWidth * L); _penNoseCase = new Pen(Color.FromArgb(12, 12, 14), (t.NoseWidth + 3.2f) * L);
+            _penHalo = Own(t.TargetHalo ? new Pen(t.IsOverlay ? Mix(t.Target, t.CasingColor, 0.45f) : Color.FromArgb(110, t.Target), 1.6f * k) : null);
+            _penPlanned = Own(RoundPen(t.Planned, 1.3f * L));
+            _penActive = Own(RoundPen(t.Active, 3.4f * L));
+            _penActiveDim = Own(RoundPen(Mix(t.Active, t.Bg, 0.45f), 3.4f * L));
+            _penGlow = Own(t.ActiveGlow.IsEmpty ? null : RoundPen(t.ActiveGlow, 11f * L));
+            _penNose = Own(new Pen(t.Nose, t.NoseWidth * L)); _penNoseDim = Own(new Pen(t.Done, t.NoseWidth * L)); _penNoseCase = Own(new Pen(Color.FromArgb(12, 12, 14), (t.NoseWidth + 3.2f) * L));
             Color gbg = t.RingFill.IsEmpty ? (t.IsOverlay ? Color.FromArgb(24, 25, 28) : t.Bg) : t.RingFill;
-            _penNoseGhost = new Pen(Mix(t.Nose, gbg, 0.5f), t.NoseWidth * L);
-            _penPredGhost = RoundPen(Mix(t.Course, gbg, 0.5f), 3f * L);
-            _bNoseMark = new SolidBrush(t.Nose);
-            _penHeading = RoundPen(t.Heading, 2f * L);
-            _penCourse = RoundPen(t.Course, 2f * L);
+            _penNoseGhost = Own(new Pen(Mix(t.Nose, gbg, 0.5f), t.NoseWidth * L));
+            _penPredGhost = Own(RoundPen(Mix(t.Course, gbg, 0.5f), 3f * L));
+            _bNoseMark = Own(new SolidBrush(t.Nose));
+            _penHeading = Own(RoundPen(t.Heading, 2f * L));
+            _penCourse = Own(RoundPen(t.Course, 2f * L));
             if (t.CourseDashed) { _penCourse.DashPattern = new[] { 3f, 2f }; _penCourse.DashCap = DashCap.Flat; }
-            _penRing = new Pen(t.Ring, (t.ThinRing ? 1.1f : 1.5f) * k);
-            _penTick = new Pen(t.Tick, (t.ThinRing ? 1.1f : 1.4f) * k);
-            _penBand = t.Band.IsEmpty ? null : new Pen(t.Band, t.BandWidth * k);
-            _penDotFuture = new Pen(t.Future, 2f * L);
-            _penDotDone = new Pen(t.Done, 2f * L);
-            _penDotTarget = new Pen(t.Target, 3f * L);
-            _penDotTargetDim = new Pen(Mix(t.Target, t.Bg, 0.45f), 3f * L);
-            _penHint = new Pen(t.Future, 1.8f * k) { DashPattern = new[] { 2f, 1.5f } };
-            _penHintTarget = new Pen(t.Target, 1.8f * k) { DashPattern = new[] { 2f, 1.5f } };
-            _penVehEdge = new Pen(t.VehicleEdge, 1.8f * k) { LineJoin = LineJoin.Round };
-            _penBtn = new Pen(t.BtnEdge, 1.2f * k);
-            _penBtnGlyph = RoundPen(t.BtnGlyph, 2f * k);
-            _penScale = new Pen(t.Text, 2f * k);
-            _penMarkEdge = new Pen(Color.FromArgb(10, 10, 12), 2.5f * k) { LineJoin = LineJoin.Miter };
-            _penRange = t.RangeRings ? new Pen(t.RangeColor, 1f * k) { DashPattern = new[] { 4f, 4f } } : null;
-            _bRange = t.RangeRings ? new SolidBrush(t.RangeColor.A < 200 ? Color.FromArgb(255, t.RangeColor) : t.RangeColor) : null;
-            _bDotText = new SolidBrush(t.IsOverlay ? t.CasingColor : t.Bg);
-            _bHalo = new SolidBrush(t.CasingColor);
-            _bPill = new SolidBrush(Color.FromArgb(t.IsOverlay ? 255 : 235, 24, 25, 28));
-            _penPulse = new Pen(t.Active, 3f * k);
-            _penHomeHint = new Pen(t.Future, 1.8f * k);
-            _fInfo = MakeFont(num, 22f * k, FontStyle.Bold);
-            _fInfoReg = MakeFont(num, 20f * k, FontStyle.Regular);
+            _penRing = Own(new Pen(t.Ring, (t.ThinRing ? 1.1f : 1.5f) * k));
+            _penTick = Own(new Pen(t.Tick, (t.ThinRing ? 1.1f : 1.4f) * k));
+            _penBand = Own(t.Band.IsEmpty ? null : new Pen(t.Band, t.BandWidth * k));
+            _penDotFuture = Own(new Pen(t.Future, 2f * L));
+            _penDotDone = Own(new Pen(t.Done, 2f * L));
+            _penDotTarget = Own(new Pen(t.Target, 3f * L));
+            _penDotTargetDim = Own(new Pen(Mix(t.Target, t.Bg, 0.45f), 3f * L));
+            _penHint = Own(new Pen(t.Future, 1.8f * k) { DashPattern = new[] { 2f, 1.5f } });
+            _penHintTarget = Own(new Pen(t.Target, 1.8f * k) { DashPattern = new[] { 2f, 1.5f } });
+            _penVehEdge = Own(new Pen(t.VehicleEdge, 1.8f * k) { LineJoin = LineJoin.Round });
+            _penBtn = Own(new Pen(t.BtnEdge, 1.2f * k));
+            _penBtnGlyph = Own(RoundPen(t.BtnGlyph, 2f * k));
+            _penScale = Own(new Pen(t.Text, 2f * k));
+            _penMarkEdge = Own(new Pen(Color.FromArgb(10, 10, 12), 2.5f * k) { LineJoin = LineJoin.Miter });
+            _penRange = Own(t.RangeRings ? new Pen(t.RangeColor, 1f * k) { DashPattern = new[] { 4f, 4f } } : null);
+            _bDotText = Own(new SolidBrush(t.IsOverlay ? t.CasingColor : t.Bg));
+            _bHalo = Own(new SolidBrush(t.CasingColor));
+            _bPill = Own(new SolidBrush(Color.FromArgb(t.IsOverlay ? 255 : 235, 24, 25, 28)));
+            _penPulse = Own(new Pen(t.Active, 3f * k));
+            _penHomeHint = Own(new Pen(t.Future, 1.8f * k));
+            _fInfo = Own(MakeFont(num, 22f * k, FontStyle.Bold));
+            _fInfoReg = Own(MakeFont(num, 20f * k, FontStyle.Regular));
             _wInfo.Clear(); _wInfoReg.Clear(); _plateWidths.Clear();
 
-            _bFuture = new SolidBrush(t.Future); _bDone = new SolidBrush(t.Done); _bActive = new SolidBrush(t.Active);
-            _bActiveDim = new SolidBrush(Mix(t.Active, t.Bg, 0.45f)); _bCourse = new SolidBrush(t.Course);
-            _bDotFill = new SolidBrush(t.DotFill); _bDoneFill = new SolidBrush(t.DoneFill); _bBtn = new SolidBrush(t.BtnFill);
-            _bYellow = new SolidBrush(StatusYellow); _bRed = new SolidBrush(StatusRed);
-            _bText = new SolidBrush(t.Text); _bTextDim = new SolidBrush(t.TextDim);
-            _bVehicle = new SolidBrush(t.Vehicle); _bVehicleDim = new SolidBrush(t.Done);
-            _bRingText = new SolidBrush(t.RingText); _bCardinal = new SolidBrush(t.Cardinal);
-            _bChip = t.ChipFill.IsEmpty ? null : new SolidBrush(t.ChipFill);
-            _bHdgText = new SolidBrush(t.HeadingBoxText.IsEmpty ? t.Text : t.HeadingBoxText);
-            _bTargetMark = new SolidBrush(t.TargetMark); _bCourseMark = new SolidBrush(t.CourseMark); _bHeadingMark = new SolidBrush(t.Heading);
+            _bFuture = Own(new SolidBrush(t.Future)); _bDone = Own(new SolidBrush(t.Done)); _bActive = Own(new SolidBrush(t.Active));
+            _bActiveDim = Own(new SolidBrush(Mix(t.Active, t.Bg, 0.45f))); _bCourse = Own(new SolidBrush(t.Course));
+            _bDotFill = Own(new SolidBrush(t.DotFill)); _bDoneFill = Own(new SolidBrush(t.DoneFill)); _bBtn = Own(new SolidBrush(t.BtnFill));
+            _bYellow = Own(new SolidBrush(StatusYellow)); _bRed = Own(new SolidBrush(StatusRed));
+            _bText = Own(new SolidBrush(t.Text)); _bTextDim = Own(new SolidBrush(t.TextDim));
+            _bVehicle = Own(new SolidBrush(t.Vehicle)); _bVehicleDim = Own(new SolidBrush(t.Done));
+            _bRingText = Own(new SolidBrush(t.RingText)); _bCardinal = Own(new SolidBrush(t.Cardinal));
+            _bChip = Own(t.ChipFill.IsEmpty ? null : new SolidBrush(t.ChipFill));
+            _bHdgText = Own(new SolidBrush(t.HeadingBoxText.IsEmpty ? t.Text : t.HeadingBoxText));
+            _bTargetMark = Own(new SolidBrush(t.TargetMark)); _bCourseMark = Own(new SolidBrush(t.CourseMark)); _bHeadingMark = Own(new SolidBrush(t.Heading));
+            text.Dispose(); num.Dispose();
         }
 
         static Color Mix(Color a, Color b, float f)
@@ -205,7 +199,6 @@ namespace MissionMap.Plugin
                 // background, ring band and range circles never rotate: drawn once into an opaque cache
                 EnsureStatic(s);
                 g.DrawImage(_static, new Rectangle(0, 0, s.W, s.H), new Rectangle(0, 0, s.W, s.H), GraphicsUnit.Pixel);
-                // 1.3.4: no distance labels inside the map (scale is in the footer)
                 EnsureRingClip(s);
                 g.SetClip(_ringClip);
             }
@@ -272,18 +265,6 @@ namespace MissionMap.Plugin
             }
             _staticTheme = _t; _sCx = s.Cx; _sCy = s.Cy; _sR = s.R; _sK = s.K;
             StaticBuilds++;
-        }
-
-        /// <summary>Range labels are text: drawn on the frame each time (never baked into a cached bitmap).</summary>
-        void DrawRangeLabels(Graphics g, Scene s)
-        {
-            if (_penRange == null) return;
-            float k = s.K;
-            for (int i = 1; i <= 2; i++)
-            {
-                float r = s.R * i / 3f;
-                Txt(g, i == 1 ? s.Range1Text : s.Range2Text, _fSmall, _bRange, s.Cx + r * 0.7071f + 4 * k, s.Cy + r * 0.7071f + 4 * k, _sfTopLeft);
-            }
         }
 
         void DrawRangeRings(Graphics g, Scene s)
@@ -373,25 +354,6 @@ namespace MissionMap.Plugin
             _tri[1] = new PointF(mx - dx * size * 0.7f - dy * size * 0.75f, my - dy * size * 0.7f + dx * size * 0.75f);
             _tri[2] = new PointF(mx - dx * size * 0.7f + dy * size * 0.75f, my - dy * size * 0.7f - dx * size * 0.75f);
             g.FillPolygon(b, _tri);
-        }
-
-        void DrawLabels(Graphics g, Scene s)
-        {
-            float k = s.K, gap = 5f * k;
-            for (int i = 0; i < s.LabelCount; i++)
-            {
-                bool act = s.LbActive[i];
-                var f = act ? _fLabelBold : _fLabel;
-                var widths = act ? _wBold : _wRegular;
-                var b = s.Greyed ? _bDone : act ? _bActive : _bText;
-                float wa = Width(g, s.LbA[i], f, widths), wb = Width(g, s.LbB[i], f, widths);
-                float total = wa + gap + wb;
-                float x = s.LbSide[i] > 0 ? s.LbX[i] : s.LbSide[i] < 0 ? s.LbX[i] - total : s.LbX[i] - total / 2;
-                float y = s.LbY[i];
-                if (_bChip != null) Pill(g, _bChip, x - 6 * k, y - 10 * k, total + 12 * k, 20 * k);
-                Txt(g, s.LbA[i], f, b, x, y, _sfLeft);
-                Txt(g, s.LbB[i], f, b, x + wa + gap, y, _sfLeft);
-            }
         }
 
         /// <summary>Text, with a dark halo when the theme asks for it (over video).</summary>
@@ -524,7 +486,6 @@ namespace MissionMap.Plugin
             if (!_t.LinesUnder) DrawLines(g, s);
             Brush fill = s.Greyed ? _bVehicleDim : _bVehicle;
             if (!s.HasHeading)
-
             {
                 float r = 8 * k;
                 g.FillEllipse(fill, s.VX - r, s.VY - r, 2 * r, 2 * r);
@@ -620,21 +581,19 @@ namespace MissionMap.Plugin
         /// <summary>Link state as a small pill under the info line (no timer): LINK WEAK / NO LINK / LINK BACK.</summary>
         void DrawLink(Graphics g, Scene s)
         {
-            if (s.Link == LinkState.Lost) StatusPill(g, s, _bRed, TxtNoLink, null);
-            else if (s.Link == LinkState.Stale) StatusPill(g, s, _bYellow, TxtLinkWeak, null);
-            else if (s.LinkBack) StatusPill(g, s, _bGreen, TxtLinkBack, null);
+            if (s.Link == LinkState.Lost) StatusPill(g, s, _bRed, TxtNoLink);
+            else if (s.Link == LinkState.Stale) StatusPill(g, s, _bYellow, TxtLinkWeak);
+            else if (s.LinkBack) StatusPill(g, s, _bGreen, TxtLinkBack);
         }
 
-        void StatusPill(Graphics g, Scene s, Brush dot, string word, string age)
+        void StatusPill(Graphics g, Scene s, Brush dot, string word)
         {
             float k = s.K, cx = s.W / 2f, y = (s.InfoVisible ? 68 : 22) * k;
-            float w1 = Width(g, word, _fChip, _wChip), w2 = age == null ? 0 : Width(g, age, _fChip, _wChip);
-            float tw = 18 * k + w1 + (age == null ? 0 : 10 * k + w2);
+            float tw = 18 * k + Width(g, word, _fChip, _wChip);
             Pill(g, _bPill, cx - tw / 2 - 14 * k, y - 14 * k, tw + 28 * k, 28 * k);
             float x = cx - tw / 2;
             g.FillEllipse(dot, x, y - 5 * k, 10 * k, 10 * k);
             Txt0(g, word, _fChip, dot, x + 18 * k, y, _sfLeft);
-            if (age != null) Txt0(g, age, _fChip, _bText, x + 28 * k + w1, y, _sfLeft);
         }
 
         void SetRot(int i, float lx, float ly, float sn, float cs, float ox, float oy)
@@ -691,7 +650,7 @@ namespace MissionMap.Plugin
                 {
                     bool clash = false;
                     for (int j = 0; j < i; j++)
-                        if (_rmOn[j] && _rmLevel[j] == level && Math.Abs(DiffDeg(_rmDeg[i], _rmDeg[j])) < span) clash = true;
+                        if (_rmOn[j] && _rmLevel[j] == level && Math.Abs(Geo.DiffDeg(_rmDeg[i], _rmDeg[j])) < span) clash = true;
                     if (!clash) { _rmLevel[i] = level; break; }
                     _rmLevel[i] = level + 1;
                 }
@@ -708,13 +667,6 @@ namespace MissionMap.Plugin
         }
 
         const float RimHalf = 11f, RimHeight = 17f;
-
-        static float DiffDeg(float a, float b)
-        {
-            float d = (a - b) % 360f;
-            if (d > 180f) d -= 360f; else if (d < -180f) d += 360f;
-            return d;
-        }
 
         /// <summary>Arrow on the rim pointing outward: tip <paramref name="inset"/> inside the outer edge, dark outline.</summary>
         void RimMark(Graphics g, Scene s, float deg, float half, float height, float inset, Brush b)
@@ -803,12 +755,9 @@ namespace MissionMap.Plugin
                 if (s.Mode == ViewMode.Ring) PlateTxt(g, s.SpanText, _fSmall, _bTextDim, 8 * k, s.H - 6 * k, _sfBottomLeft);
                 else PlateTxt(g, s.SpanText, _fSmall, _bTextDim, s.W - 8 * k, s.H - 6 * k, _sfBottomRight);
             }
-            bool linkDrawnElsewhere = s.Link == LinkState.Stale || s.Link == LinkState.Lost;
-            if (s.StatusText != null && s.Link != LinkState.Lost && !linkDrawnElsewhere)
-            {
-                Brush b = s.Link == LinkState.Lost ? _bRed : s.Link == LinkState.Stale ? _bYellow : _bText;
-                PlateTxt(g, s.StatusText, _fStatus, b, 8 * k, 7 * k, _sfTopLeft);
-            }
+            // LOST / STALE are shown by the link pill (DrawLink), not here
+            if (s.StatusText != null && s.Link != LinkState.Lost && s.Link != LinkState.Stale)
+                PlateTxt(g, s.StatusText, _fStatus, _bText, 8 * k, 7 * k, _sfTopLeft);
         }
 
         void DrawButtons(Graphics g, Scene s)
@@ -826,19 +775,19 @@ namespace MissionMap.Plugin
             g.DrawEllipse(_penBtn, b.X - b.R, b.Y - b.R, 2 * b.R, 2 * b.R);
         }
 
+        readonly List<IDisposable> _owned = new List<IDisposable>(96);
+
+        /// <summary>Registers a GDI object made for the current scale/theme; <see cref="DisposeScaled"/> releases it.</summary>
+        T Own<T>(T d) where T : class, IDisposable
+        {
+            if (d != null) _owned.Add(d);
+            return d;
+        }
+
         void DisposeScaled()
         {
-            IDisposable[] all =
-            {
-                _fLabel, _fLabelBold, _fDot, _fDotBold, _fRing, _fRingBold, _fSmall, _fStatus, _fHdg,
-                _penDone, _penFuture, _penPlanned, _penActive, _penActiveDim, _penGlow, _penHeading, _penCourse, _penRing, _penTick, _penBand,
-                _penDotFuture, _penDotDone, _penDotTarget, _penDotTargetDim, _penHint, _penHintTarget, _penVehEdge, _penBtn, _penBtnGlyph,
-                _penScale, _penMarkEdge, _penRange, _bRange, _bDotText, _penNext, _penFar, _penCasing, _penHalo, _bFar, _bHalo, _bPill, _penPulse, _penHomeHint, _fInfo, _fInfoReg, _fChip,
-                _penPred, _penPredCase, _penPredTick, _bGreen, _penNose, _penNoseDim, _penNoseCase, _penNoseGhost, _penPredGhost, _bNoseMark,
-                _bFuture, _bDone, _bActive, _bActiveDim, _bCourse, _bDotFill, _bDoneFill, _bBtn, _bYellow, _bRed, _bText, _bTextDim,
-                _bVehicle, _bVehicleDim, _bRingText, _bCardinal, _bChip, _bHdgText, _bTargetMark, _bCourseMark, _bHeadingMark,
-            };
-            foreach (var d in all) if (d != null) d.Dispose();
+            foreach (var d in _owned) d.Dispose();
+            _owned.Clear();
             _k = -1;
             _builtFor = null;
         }
