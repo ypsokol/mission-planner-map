@@ -1,0 +1,19 @@
+# build output
+bin/
+obj/
+bin.sbs/
+obj.sbs/
+out/
+dist/
+previews/
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+TestResults/
+Thumbs.db
+.DS_Store
+graphify-out/
+.claude/settings.local.json

@@ -1,0 +1,96 @@
+# Mission Map plugin — knowledge file
+
+Read this first when changing the plugin. Owner rules (skill `mission-planner-plugin`) always apply:
+read-only, no subscriptions/hooks/P-Invoke on Mission Planner, guards on every entry point, no per-frame
+allocations, design first and build only after "Build", English chat / Russian guide.
+
+## Purpose (1.1)
+Pilot screen: a separate window (often full screen on a second monitor, or over the camera video) so the pilot
+navigates to the waypoints without the Mission Planner map. Opened from the Flight Data map right-click menu.
+
+## Architecture
+* `src/MissionMap.Core` — pure logic, also compiled into the plugin DLL (one DLL in `plugins/`).
+  * `Geo` (bearing, haversine, local flat frame), `Mission` (nav items with position, sorted, signature),
+    `TelemetryFilter` (sanitise, `LinkTracker` on own monotonic clock from changes of `lastvalidpacket`,
+    `AngleSmoother` tau 0.12 s for display heading, course-line `Hysteresis` show ≥1.5 m/s hide <0.8 m/s for 2 s,
+    resets on disarm / link loss / gap >2 s / time back, keeps last good values when link not live),
+    `SceneBuilder` → `Scene` (all screen primitives; Liang–Barsky clipping; labels; hints; hash),
+    `ViewSettings` (parse never throws), `TextCache` (lazy, bounded preformatted strings → no allocations).
+* `src/MissionMap.Plugin`
+  * `MissionMapPlugin` — Init/Loaded/Loop/Exit, one entry in `Host.FDMenuMap` (map right-click). Owner chose: no
+    top-menu backup. If the map menu is missing the window still reopens from settings (`visible=1`).
+  * `MpReader` — resolves `MissionPlanner.MainV2.comPort → MAV → cs/wps/lastvalidpacket` by reflection once,
+    compiles getters with expression trees (reads only). Allowlist `MpReader.Allowed`; any other name throws.
+    Also reads `cs.mode` (string) and `cs.HomeLocation` (object) → `Lat`/`Lng` (null-safe).
+    groundspeed is divided by `CurrentState.multiplierspeed` (display units). mission_item_int x/y ÷1e7,
+    mission_item float degrees. Retry every 5 s while unresolved.
+  * `MapWindow` — borderless, WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE, MA_NOACTIVATE, WM_NCHITTEST move/resize
+    (`WindowHit`), swallows NC double-click/system menu, 100 ms timer, mission read 1 Hz, render to
+    `Format32bppRgb` back buffer only when `Scene.Hash` changes, OnPaint blits the clip rect. Settings saved 2 s
+    after a change and on hide/exit. 50 consecutive tick faults → timer slows to 2 s.
+  * `Renderer` + `Theme` — GDI+, pens/brushes/fonts per scale+theme, text widths cached, AntiAliasGridFit (no
+    ClearType). Shipped theme: `Theme.DaylightDarkNav()` (E2); overlay = `Theme.OverlayOf(E2)` with key colour
+    `Theme.OverlayKey` (1,0,1), casings and text halos. Other themes (Classic, HUD, Avionics, Night, Clean,
+    Daylight, Blueprint, Bold, Minimal, E1, E3) exist for design previews (`tools/DesignPreview`), not in the menu.
+    Ring band + range circles cached in an opaque bitmap (`EnsureStatic`); range labels drawn per frame.
+  * Pilot readouts are computed in `SceneBuilder`: info line, turn cue (|diff| < 2° = on course), arrival
+    (`ViewSettings.ArrivalM`, default 30 m, pulse 1.5 Hz from `FrameInput.NowSec`), home hint (`Scene.HHome`,
+    waypoint hints first so the target wins overlaps), ETA via `Countdown` (tau 1.5 s, > 25 % and > 5 s jumps).
+  * Window: full screen (menu or double-click; windowed bounds kept in settings while full screen; monitor by
+    device name), next monitor, buttons hidden in full screen 3 s after the last mouse activity (WM_NCHITTEST or
+    mouse move), first click only reveals them, UI scale = DPI × clamp(minSide/700, 1, 2.2) in 0.1 steps.
+* Colours: cyan = active leg/target, white = future, grey = done/stale, magenta = course; yellow = nose dots
+  (owner's choice, 1.3.3) and link status; red only for link status.
+* 1.3.3 (owner): no label on the active leg (info line has bearing/distance); nose line = `Renderer.DrawNose` yellow
+  dashes (14k on / 9k off, 3.4 px on a 6.6 px dark casing, `Theme.Nose`), drawn after the prediction. Both lines end
+  at `SceneBuilder.EdgeDist` (ring R − 30k, Focus window edge − 4k). Prediction = line to CourseX/Y + ticks in
+  PredX/PredY every `PredStepSec` (10/30/60 s, ≥ 26k px apart); `PredictSec` no longer limits the length.
+* 1.3.4 (owner): no distance text inside (Renderer skips DrawLabels, range labels, hint distances; scene still
+  computes them). `Theme.LinesUnder` (E2 on): `DrawLines` after legs, before dots. Rim arrows: `DrawRimMarks`,
+  RimHalf 11k / RimHeight 17k, 2.5k dark outline, stacking levels by angular clash (heading, course, target).
+  Other designs kept as switches for previews: `NoseMode` 1 short / 2 rim only, `GhostTail`.
+* Satellite map work exists separately as 1.4.0 (built on 1.3.2); this 1.3.x line has no map.
+
+## Auto zoom (1.3 follow-zoom)
+* `Core/AutoZoom.cs`, owned by `SceneBuilder.Auto`. Radius = d × max(1.4, userR/500) for d < 500 m, d = min(to target,
+  from previous nav point); floors 15 m, 5 m when final (last nav point or RTL home), speed × 3 s; tau 0.1 s, rate 3.0/s.
+* Enabled only when setting on, armed, link Live and a target exists (mission target or RTL home).
+* `Nudge()` holds ×1.5 steps (floor 10 m span) until the target key changes; saved zoom untouched.
+
+## Colour-key rule (1.3.2, from a Windows photo)
+* Windows makes only the exact key colour (1,0,1) see-through; anti-aliased pixels mixed with it stay as a dark rim.
+  So in overlay themes `Renderer.SetQuality` turns anti-aliasing OFF (shapes and text), all alphas are opaque
+  (target halo, arrival pulse), free text uses `PlateTxt` (dark plate). Band 26 px (38 px only in 1.3.2, owner asked for it
+  back); overlay compass numbers at R − 19k instead of R − 22k so they sit fully on the band. Test `EdgeColours` guards it (≤ 24 exact colours next to the key).
+* Owner removed the mode chip and the +/- buttons (Scene.ZoomIn/OutBtn have R = 0).
+
+## Backgrounds (1.3.1)
+* `ViewSettings.Background` Solid / Transparent / RingOnly (`Overlay` is a compatibility property). Window picks
+  `_theme` (E2), `Theme.OverlayOf(E2)` (key bg, ring band kept as the circle border) or `Theme.RingOnlyOf(E2)`
+  (key bg + `RingFill` = E2 bg: ring area filled in the static cache; Focus clears to RingFill). TransparencyKey for both.
+* Owner: no image/guide regeneration for this change.
+
+## Modes and link (1.3)
+* `SceneBuilder` reads `VehicleSample.Mode`: RTL/SmartRTL/SMART_RTL → `ReturningHome` (needs a home: vehicle
+  HomeLocation else mission seq 0): target = m.Count internally (all legs Done), active leg + label vehicle→home,
+  `DotKind.HomeTarget`, home hint is the target. LAND → `Landing`, no target. `ModeLabel` caches chip text.
+* Link: renderer `DrawLink` pill only (no timer). `TelemetryFilter` sets `LinkBack` for 2 s after Stale/Lost → Live.
+* Owner chose (Dec 2026): straight bold prediction (no curve), no flown trail, no XTE, no steering bar/chevron/corridor,
+  no overlay variants O1–O3, no turn cue under the drone, heading without box, satellite map not now.
+
+## Mission Planner facts (verified against source, Dec 2026)
+* `MainV2.comPort` static property; `MAVLinkInterface.MAV` property → `MAVState`; `MAVState.cs` field;
+  `MAVState.wps` = `ConcurrentDictionary<int, mavlink_mission_item_int_t>`; `MAVState.lastvalidpacket`
+  property, set to `DateTime.UtcNow` per packet. `CurrentState.groundspeed` getter = value × `multiplierspeed`.
+  `wpno` float, `yaw` 0..360, `lat/lng` double. `MainV2.MainMenu` public MenuStrip field.
+* Plugin loader: `Assembly.LoadFile` on each top-level `plugins/*.dll`; skips names containing "system."/"microsoft.".
+
+## Ideas not done yet (ask the pilot first)
+* Overlay is shipped (switchable). Still unverified on Windows: fringe look, click-through, TopMost over players.
+* Theme switch in the menu (E2 day / E3 or Night) if the pilot asks.
+* Altitude in the info line (needs `alt` + `multiplieralt` on the allowlist), guided "fly to here" target.
+* RTL leg back to home, DO_JUMP loops, altitude per waypoint.
+
+## Release
+Bump `Directory.Build.props` Version, copy the previous release DLL to `tools/bench-baseline/`, run `./build-offline.sh`,
+update README/TESTING/this file, render `docs/guide-ru.html` → PNG at 1600 px, `tools/package.sh`.

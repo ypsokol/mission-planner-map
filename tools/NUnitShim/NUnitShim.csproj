@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Minimal offline stand-in for NUnit: Assert.IsTrue/IsFalse/AreEqual/Throws, [Test], [Category], and a console runner. -->
+  <PropertyGroup>
+    <AssemblyName>NUnitShim</AssemblyName>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+</Project>

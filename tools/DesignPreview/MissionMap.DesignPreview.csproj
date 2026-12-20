@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Renders design variants with the real plugin renderer (no window needed). -->
+  <PropertyGroup>
+    <AssemblyName>MissionMap.DesignPreview</AssemblyName>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <ProjectReference Include="../../src/MissionMap.Plugin/MissionMap.Plugin.csproj" />
+    <ProjectReference Include="../../refstubs/MissionPlanner.RefStubs.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="test-video-frame.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

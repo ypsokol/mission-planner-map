@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>MissionMap.Tests</AssemblyName>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/MissionMap.Core/MissionMap.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseNUnitShim)'=='true'">
+    <ProjectReference Include="../../tools/NUnitShim/NUnitShim.csproj" />
+  </ItemGroup>
+</Project>

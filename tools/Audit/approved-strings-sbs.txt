@@ -1,0 +1,207 @@
+## Side-by-side edition: same as approved-strings.txt except its own names (menu, title, folder, log tag).
+<empty>
+ Overlay
+ Ring
+ [
+ km
+ km AUTO
+ m
+ m AUTO
+# Mission Map plugin settings\n
+--
+--:--
+.1
+.tmp
+0
+0.#
+0.0
+0.0.0
+00
+000
+1
+12
+15
+21
+24
+3
+30
+33
+6
+:
+: 
+AUTO
+All waypoints
+Always on top
+Auto zoom near waypoint
+Avionics
+BACKGROUND
+Blueprint
+Bold Outdoor
+Classic
+Clean Chips
+Close
+Command
+Compass ring
+Consolas
+Daylight
+Daylight Dark
+Daylight Dark High
+Daylight Dark Nav
+DejaVu Sans
+DejaVu Sans Mono
+E
+EDGE HINTS
+Focus (next legs)
+Full screen (double-click)
+H
+HOME
+HUD Glass
+HomeLocation
+Info line (WP, bearing, distance, ETA)
+LAND
+LINK BACK
+LINK LOST
+LINK STALE
+LINK WEAK
+Lat
+Lng
+Lock window position
+Lon
+MAV
+Minimal
+Mission Map
+Mission Map (side-by-side)
+Mission Map 2
+Mission Map 2 — show / hide
+MissionMap2
+MissionMapPlugin-SideBySide
+MissionPlanner.MainV2
+Move to next monitor
+N
+NO DATA
+NO GPS
+NO LINK
+NO MISSION
+Next 1 waypoint
+Next 2 waypoints
+Next 3 waypoints
+Night
+North-up
+ORIENTATION
+RTL
+RTL  ›  HOME
+Reset zoom
+S
+SMART_RTL
+Segoe UI
+Seq
+SmartRTL
+Solid
+Ticks
+Track-up
+Transparent (over video)
+Transparent outside the ring
+VIEW
+Value
+W
+WP 
+Zoom in (wheel up)
+Zoom out (wheel down)
+] 
+all
+armed
+arrival
+autozoom
+background
+closing
+comPort
+command
+connected to Mission Planner state; missing members: 
+cs
+dispose
+double-click
+exit
+false
+far
+fault in 
+focus
+fullscreen
+groundcourse
+groundspeed
+height
+hide
+hints
+info
+infoline
+init
+lastvalidpacket
+lat
+lng
+loaded
+locked
+map menu not found; the window still reopens on start if it was open
+member not on the read allowlist
+menu
+menu-add
+menu-auto
+menu-bg
+menu-click
+menu-close
+menu-focus
+menu-full
+menu-hints
+menu-info
+menu-lock
+menu-map
+menu-monitor
+menu-north
+menu-open
+menu-ring
+menu-top
+menu-track
+menu-zoom
+mission
+mission-map.log
+mode
+monitor
+mouse
+mouse-move
+move
+multiplierspeed
+north
+o
+orientation
+overlay
+paint
+resize
+resolve
+ring
+seq
+settings-load
+settings-save
+settings.ini
+show
+shown
+shutdown
+size
+solid
+tick
+topmost
+track
+transparent
+true
+visible
+wheel
+width
+wndproc
+wpno
+wps
+x
+y
+yaw
+yyyy-MM-dd HH:mm:ss.fff
+zoom
+|
+°
+Ø 
+Ø far AUTO

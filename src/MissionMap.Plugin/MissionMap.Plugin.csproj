@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>MissionMap$(EditionSuffix)</AssemblyName>
+    <AssemblyName Condition="'$(SideBySide)'=='true'">MissionMap2</AssemblyName>
+    <RootNamespace>MissionMap.Plugin</RootNamespace>
+    <OutputType>Library</OutputType>
+    <DefineConstants Condition="'$(SideBySide)'=='true'">$(DefineConstants);SIDE_BY_SIDE</DefineConstants>
+    <!-- Core is compiled into the plugin DLL: Mission Planner loads one top-level DLL per plugin. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../MissionMap.Core/*.cs" Link="Core/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseRefStubs)'=='true'">
+    <ProjectReference Include="../../refstubs/MissionPlanner.RefStubs.csproj" Private="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseRefStubs)'!='true'">
+    <Reference Include="MissionPlanner">
+      <HintPath>$(MissionPlannerDir)/MissionPlanner.exe</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MissionMap.Plugin.Tests" />
+    <InternalsVisibleTo Include="MissionMap.E2E" />
+    <InternalsVisibleTo Include="MissionMap.DesignPreview" />
+  </ItemGroup>
+</Project>

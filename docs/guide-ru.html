@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Mission Map 1.3 — инструкция</title>
+<style>
+  body { margin:0; background:#eef0f3; font-family:"Segoe UI","DejaVu Sans",Arial,sans-serif; color:#1d2025; }
+  .page { width:1600px; box-sizing:border-box; padding:56px 64px 64px; }
+  h1 { font-size:54px; margin:0 0 6px; }
+  .sub { font-size:24px; color:#555; margin-bottom:32px; }
+  h2 { font-size:34px; margin:46px 0 18px; border-bottom:3px solid #d5d9df; padding-bottom:8px; }
+  p, li { font-size:23px; line-height:1.5; }
+  ol, ul { margin:8px 0 0 0; padding-left:34px; }
+  .card { background:#fff; border-radius:14px; padding:26px 32px; box-shadow:0 2px 6px rgba(0,0,0,.08); }
+  .shot { position:relative; }
+  .shot img { display:block; border-radius:10px; }
+  .n { position:absolute; width:40px; height:40px; margin:-20px 0 0 -20px; border-radius:50%; background:#ffd400; color:#000;
+       font-weight:700; font-size:22px; line-height:40px; text-align:center; box-shadow:0 0 0 3px #000; }
+  .legend { columns:2; column-gap:44px; margin-top:22px; }
+  .legend li { list-style:none; position:relative; padding-left:56px; margin-bottom:12px; break-inside:avoid; }
+  .legend b.k { position:absolute; left:0; top:2px; width:38px; height:38px; border-radius:50%; background:#ffd400; color:#000;
+       font-size:21px; line-height:38px; text-align:center; box-shadow:0 0 0 2px #000; }
+  .two { display:flex; gap:32px; } .two > div { flex:1; }
+  .two img { width:100%; border-radius:10px; display:block; }
+  .cap { font-size:21px; color:#444; margin-top:8px; }
+  .warn { background:#fff6d6; border-left:8px solid #f0b400; }
+  .ok { background:#e5f6e9; border-left:8px solid #2fa84f; }
+  code { background:#e3e6ea; padding:2px 8px; border-radius:6px; font-size:21px; }
+  .btn { display:inline-block; min-width:34px; padding:0 8px; height:34px; line-height:34px; border-radius:17px; background:#26282e; color:#fff; text-align:center; font-weight:700; }
+</style></head>
+<body><div class="page">
+  <h1>Mission Map — экран пилота</h1>
+  <div class="sub">Плагин для Mission Planner · версия 1.3.0 · навигация по точкам миссии без карты Mission Planner, можно поверх видео с камеры</div>
+
+  <div class="card ok"><p style="margin:0"><b>Безопасно:</b> плагин только <b>читает</b> данные Mission Planner. Он ничего не отправляет на дрон и не меняет параметры и настройки.</p></div>
+
+  <h2>1. Установка и запуск</h2>
+  <div class="card"><ol>
+    <li>Закройте Mission Planner.</li>
+    <li>Нажмите на zip правой кнопкой → <b>Свойства</b> → галочка <b>Разблокировать</b> → <b>OK</b>.</li>
+    <li>Скопируйте <code>plugin\MissionMap.dll</code> в папку <code>plugins</code> Mission Planner (обычно <code>C:\Program Files (x86)\Mission Planner\plugins</code>). Если стоит версия 1.0 — замените файл.</li>
+    <li>Запустите Mission Planner. На вкладке <b>Полётные данные (Flight Data)</b> нажмите <b>правой кнопкой по карте</b> → <b>Mission Map — show / hide</b>. Откроется окно, повторное нажатие — скроет его.</li>
+    <li>Если окно было открыто при выходе, в следующий раз оно откроется само — на том же мониторе и месте.</li>
+    <li>Миссия берётся из Mission Planner: прочитайте её с дрона (<b>Read</b>) или запишите (<b>Write</b>) на вкладке Flight Plan.</li>
+  </ol></div>
+
+  <h2>2. Экран пилота</h2>
+  <div class="shot"><img src="img/ring1080.png" width="1472" height="828"><div class="n" style="left:475px;top:31px">1</div>
+<div class="n" style="left:774px;top:452px">2</div>
+<div class="n" style="left:652px;top:172px">3</div>
+<div class="n" style="left:790px;top:107px">4</div>
+<div class="n" style="left:429px;top:169px">5</div>
+<div class="n" style="left:414px;top:314px">6</div>
+<div class="n" style="left:418px;top:577px">7</div>
+<div class="n" style="left:682px;top:71px">8</div>
+<div class="n" style="left:813px;top:761px">9</div>
+<div class="n" style="left:1372px;top:46px">10</div>
+<div class="n" style="left:932px;top:529px">11</div>
+<div class="n" style="left:571px;top:314px">12</div></div>
+  <ul class="legend">
+    <li><b class="k">1</b><b>Информационная строка:</b> номер точки, азимут на неё, расстояние и время до прилёта. Включается и выключается в меню.</li>
+    <li><b class="k">2</b><b>Дрон.</b> Стрелка — куда смотрит нос. Короткая белая линия — направление носа.</li>
+    <li><b class="k">3</b><b>Голубая линия</b> ведёт к текущей точке. Ближе 30 м точка <b>пульсирует</b>.</li>
+    <li><b class="k">4</b><b>Розовая линия</b> — куда дрон летит на самом деле. Чёрточки — через 10 и 20 секунд, стрелка на конце.</li>
+    <li><b class="k">5</b><b>Белые линии:</b> яркая — следующий отрезок, тоньше — дальше, серые — уже пройдено.</li>
+    <li><b class="k">6</b><b>Точки за краем:</b> номер и расстояние, треугольник показывает направление.</li>
+    <li><b class="k">7</b><b>Дом «H»</b> с расстоянием.</li>
+    <li><b class="k">8</b><b>Метки на кольце:</b> белая — нос, голубая — на точку, розовая — направление полёта.</li>
+    <li><b class="k">9</b><b>Курс</b> числом (куда смотрит нос).</li>
+    <li><b class="k">10</b><b>Кнопки</b> <span class="btn">≡</span> меню, <span class="btn">+</span> <span class="btn">−</span> масштаб. На весь экран скрыты — двиньте мышью.</li>
+    <li><b class="k">11</b><b>Пунктирные круги</b> — расстояние. «Ø 482 m AUTO» внизу слева — ширина круга, AUTO — работает автомасштаб.</li>
+    <li><b class="k">12</b><b>Подпись линии</b> — азимут и расстояние до точки (всегда с той стороны, где нет розовой линии).</li>
+  </ul>
+
+  <h2>3. Автоматический масштаб у точки</h2>
+  <img src="img/autozoom.png" width="1452" style="display:block;border-radius:10px">
+  <div style="display:flex;gap:24px;font-size:21px;color:#444;margin-top:8px"><div style="flex:1">200 м до точки</div><div style="flex:1">100 м</div><div style="flex:1">30 м</div><div style="flex:1">30 м после точки</div></div>
+  <div class="card" style="margin-top:18px"><ul>
+    <li>С <b>500 м</b> окно быстро приближает: круг всегда примерно в 1,4 раза больше расстояния до точки, точка остаётся на том же месте кольца и растёт.</li>
+    <li>Ближе всего — радиус <b>15 м</b>. У <b>последней точки миссии</b> и у <b>дома при RTL</b> — радиус <b>5 м</b>.</li>
+    <li>На большой скорости окно не приближает слишком сильно: в круге всегда видно минимум 3 секунды полёта.</li>
+    <li>После точки окно так же отдаляется. Если следующая точка близко, масштаб остаётся крупным.</li>
+    <li>Колесо или <span class="btn">+</span> <span class="btn">−</span> во время автомасштаба — он остановится до следующей точки. Выключить: меню → <b>Auto zoom near waypoint</b>.</li>
+  </ul></div>
+
+  <h2>4. Возврат домой и режимы полёта</h2>
+  <div class="two">
+    <div><img src="img/rtl.png"><div class="cap"><b>RTL</b>: синяя метка «RTL › HOME», строка «HOME 250° 1.1 km», синяя линия и масштаб ведут к <b>H</b>. Точки миссии серые.</div></div>
+    <div><img src="img/land.png"><div class="cap"><b>LAND</b>: метка режима, цели нет.</div></div>
+    <div><img src="img/loiter.png"><div class="cap"><b>LOITER</b> и другие режимы: метка режима, миссия как обычно. В AUTO метки нет.</div></div>
+  </div>
+
+  <h2>5. Связь</h2>
+  <div class="two">
+    <div><img src="img/weak.png"><div class="cap"><b>LINK WEAK</b> (жёлтая) — данных нет больше 1,5 с.</div></div>
+    <div><img src="img/lost.png"><div class="cap"><b>NO LINK</b> (красная) — больше 5 с. Последнее положение остаётся серым.</div></div>
+    <div><img src="img/back.png"><div class="cap"><b>LINK BACK</b> (зелёная) — связь вернулась, видна 2 секунды.</div></div>
+  </div>
+
+  <h2>6. Поверх видео с камеры</h2>
+  <div class="two">
+    <div><img src="img/overlay.png"><div class="cap"><b>Режим «Overlay on video»</b>: фон прозрачный, видно видео, нарисованы только маршрут, кольцо и цифры с тёмной обводкой. Клики по пустым местам уходят в окно с видео.</div></div>
+  </div>
+  <div class="card warn" style="margin-top:22px"><ul>
+    <li>Видео-программа должна быть <b>в окне</b> или «полноэкранная без рамки». В «эксклюзивном полноэкранном» режиме она закрывает все окна.</li>
+    <li>Включите в меню <b>Always on top</b>, чтобы карта оставалась поверх видео.</li>
+    <li>Картинка видео на этой странице — пример, не реальная съёмка.</li>
+  </ul></div>
+
+  <h2>7. Второй монитор и весь экран</h2>
+  <div class="card"><ul>
+    <li><b>Move to next monitor</b> в меню <span class="btn">≡</span> — переносит окно на следующий монитор.</li>
+    <li><b>Full screen</b> или <b>двойной щелчок</b> по окну — на весь экран этого монитора и обратно. Монитор запоминается.</li>
+    <li>На большом экране всё рисуется крупнее, чтобы было видно издалека.</li>
+    <li>Если запомненного монитора нет, окно откроется на основном экране.</li>
+  </ul></div>
+
+  <h2>8. Вид «Фокус»</h2>
+  <div class="two">
+    <div><img src="img/focus1080.png"><div class="cap"><b>Focus</b>: только текущий и следующий отрезок, дрон ниже центра — больше видно впереди.</div></div>
+    <div><img src="img/arrival.png"><div class="cap">Поверх видео, подлёт к точке 5: точка пульсирует.</div></div>
+  </div>
+
+  <h2>9. Меню <span class="btn">≡</span></h2>
+  <div class="card"><ul>
+    <li><b>Compass ring / Focus</b> — вид. <b>Track-up / North-up</b> — по курсу или север вверху.</li>
+    <li><b>Next 1 / 2 / 3 waypoints, All waypoints</b> — сколько следующих точек показывать у края.</li>
+    <li><b>Info line</b> — информационная строка. <b>Auto zoom near waypoint</b> — автомасштаб у точки. <b>Overlay on video</b> — прозрачный фон.</li>
+    <li><b>Full screen</b>, <b>Move to next monitor</b>, <b>Lock window position</b>, <b>Always on top</b>.</li>
+    <li><b>Zoom in / Zoom out / Reset zoom</b> — масштаб (также колесо мыши и кнопки <span class="btn">+</span> <span class="btn">−</span>). <b>Close</b> — скрыть окно.</li>
+    <li>Окно в обычном режиме: перетащить за пустое место, размер — за край или угол.</li>
+  </ul></div>
+
+  <h2>10. Если что-то не так</h2>
+  <div class="card warn"><ul>
+    <li>Нет пункта в меню карты — проверьте, что zip <b>разблокирован</b> и файл лежит прямо в <code>plugins</code>.</li>
+    <li>Сбросить настройки окна — удалите <code>%LOCALAPPDATA%\MissionMapPlugin\settings.ini</code>.</li>
+    <li>Журнал — <code>%LOCALAPPDATA%\MissionMapPlugin\mission-map.log</code>. Пришлите его вместе с фото экрана.</li>
+  </ul></div>
+</div></body></html>

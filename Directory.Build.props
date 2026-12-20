@@ -1,0 +1,26 @@
+<Project>
+  <PropertyGroup>
+    <Version>1.3.4</Version>
+    <Product>Mission Map</Product>
+    <Authors>Mission Map</Authors>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningLevel>4</WarningLevel>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+    <DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>
+    <Nullable>disable</Nullable>
+    <!-- side-by-side edition: own obj/bin -->
+    <EditionSuffix Condition="'$(SideBySide)'=='true'">.sbs</EditionSuffix>
+    <BaseIntermediateOutputPath>obj$(EditionSuffix)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin$(EditionSuffix)/</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;obj.sbs/**;bin/**;bin.sbs/**;previews/**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>MissionMap.Plugin.Tests</AssemblyName>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <ProjectReference Include="../../src/MissionMap.Plugin/MissionMap.Plugin.csproj" />
+    <!-- stub Mission Planner at runtime (Plugin base class) -->
+    <ProjectReference Include="../../refstubs/MissionPlanner.RefStubs.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseNUnitShim)'=='true'">
+    <ProjectReference Include="../../tools/NUnitShim/NUnitShim.csproj" />
+  </ItemGroup>
+</Project>
