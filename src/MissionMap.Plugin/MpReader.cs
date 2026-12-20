@@ -94,12 +94,7 @@ namespace MissionMap.Plugin
                 }
                 if (_itemReader == null) return -1;
                 if (n >= Mission.MaxItems) break;
-                if (buf == null || n >= buf.Length)
-                {
-                    var nb = new RawMissionItem[buf == null ? 64 : buf.Length * 2];
-                    if (buf != null) Array.Copy(buf, nb, n);
-                    buf = nb;
-                }
+                Buffers.EnsureKeep(ref buf, n + 1);
                 buf[n++] = _itemReader(kv);
             }
             return n;

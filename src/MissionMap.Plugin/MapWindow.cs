@@ -14,29 +14,16 @@ namespace MissionMap.Plugin
     internal sealed partial class MapWindow : Form
     {
         const int WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
-        const int WM_NCHITTEST = 0x84, WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3;
         const double ButtonsHideSec = 3.0;
-        const int WM_NCLBUTTONDBLCLK = 0xA3, WM_NCRBUTTONDOWN = 0xA4, WM_NCRBUTTONUP = 0xA5, WM_CONTEXTMENU = 0x7B;
-        const double MissionPeriodSec = 1.0;
         const double SaveDelaySec = 2.0;
         const int MaxConsecutiveFaults = 50;
         const int TickMs = 100, SlowTickMs = 2000;
 
         readonly ViewSettings _settings;
-        readonly MpReader _reader;
-        readonly Mission _mission = new Mission();
-        readonly TelemetryFilter _filter = new TelemetryFilter();
-        readonly SceneBuilder _builder = new SceneBuilder();
-        readonly Scene _scene = new Scene();
-        readonly Renderer _renderer = new Renderer();
+        readonly FramePipeline _pipe;
         readonly Stopwatch _clock = Stopwatch.StartNew();
         readonly Timer _timer;
 
-        RawMissionItem[] _missionBuf = new RawMissionItem[64];
-        Bitmap _buffer;
-        long _lastHash = long.MinValue;
-        bool _forceRender = true;
-        double _nextMission;
         double _saveAt = double.NaN;
         int _consecutiveFaults;
         float _k = 1f;      // effective UI scale (DPI x window size)
@@ -48,19 +35,20 @@ namespace MissionMap.Plugin
         bool _shuttingDown;
 
         /// <summary>Optional source of samples instead of Mission Planner (tests, benchmark).</summary>
-        internal Func<double, VehicleSample> SampleSource;
-        internal Func<RawMissionItem[]> MissionSource;
+        internal Func<double, VehicleSample> SampleSource { get { return _pipe.SampleSource; } set { _pipe.SampleSource = value; } }
+        internal Func<RawMissionItem[]> MissionSource { get { return _pipe.MissionSource; } set { _pipe.MissionSource = value; } }
         internal Action<ViewSettings> SaveHook;
         /// <summary>Tests: no timer, time only advances through <see cref="Step"/>.</summary>
         internal bool ManualClock;
         double _lastNow;
 
-        public int Ticks, Renders, Paints, TickFaults, PaintFaults, InputFaults;
+        public int Renders { get { return _pipe.Renders; } }
+        public int Ticks, Paints, TickFaults, PaintFaults, InputFaults;
 
         public MapWindow(ViewSettings settings, MpReader reader, float scaleOverride = 0f)
         {
             _settings = settings ?? new ViewSettings();
-            _reader = reader;
+            _pipe = new FramePipeline(reader);
             Text = Edition.Title;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -96,10 +84,10 @@ namespace MissionMap.Plugin
         }
 
         public ViewSettings Settings { get { return _settings; } }
-        public Scene CurrentScene { get { return _scene; } }
-        public Mission CurrentMission { get { return _mission; } }
+        public Scene CurrentScene { get { return _pipe.Scene; } }
+        public Mission CurrentMission { get { return _pipe.Mission; } }
         public float UiScale { get { return _k; } }
-        public Theme CurrentTheme { get { return _renderer.Theme; } }
+        public Theme CurrentTheme { get { return _pipe.Theme; } }
 
         /// <summary>UI scale grows with the window (big screens far away), in 0.1 steps so fonts are not rebuilt constantly.</summary>
         internal static float EffectiveScale(float dpiK, int w, int h)
@@ -116,11 +104,10 @@ namespace MissionMap.Plugin
         {
             var t = _settings.Background == BackgroundMode.RingOnly ? _ringOnlyTheme
                   : _settings.Background == BackgroundMode.Transparent ? _overlayTheme : _theme;
-            _renderer.Theme = t;
+            _pipe.Theme = t;
             BackColor = t.Bg;
             try { TransparencyKey = _settings.Overlay ? Theme.OverlayKey : Color.Empty; }
             catch (Exception ex) { Log.Fault("overlay", ex); }
-            _forceRender = true;
         }
 
         internal void SetOverlay(bool on) { SetBackground(on ? BackgroundMode.Transparent : BackgroundMode.Solid); }
@@ -220,8 +207,7 @@ namespace MissionMap.Plugin
                     _timer.Tick -= OnTick;
                     _timer.Dispose();
                     _menu.Dispose();
-                    _renderer.Dispose();
-                    if (_buffer != null) { _buffer.Dispose(); _buffer = null; }
+                    _pipe.Dispose();
                 }
                 base.Dispose(disposing);
             }
@@ -257,69 +243,15 @@ namespace MissionMap.Plugin
         internal void Step(double now)
         {
             _lastNow = now;
-            if (now >= _nextMission)
-            {
-                _nextMission = now + MissionPeriodSec;
-                ReadMission(now);
-            }
-            VehicleSample raw = VehicleSample.Unknown();
-            if (SampleSource != null) raw = SampleSource(now);
-            else if (_reader != null) _reader.Read(ref raw, now);
-            var input = _filter.Process(raw, now);
-            input.NowSec = now;
             var cs = ClientSize;
             _k = EffectiveScale(_dpiK, cs.Width, cs.Height);
-            _scene.ButtonsVisible = !_settings.FullScreen || now - _lastMouse < ButtonsHideSec;
-            _builder.Build(_scene, _mission, ref input, _settings, cs.Width, cs.Height, _k);
-            if (_scene.Hash != _lastHash || _forceRender)
-            {
-                RenderBuffer();
+            if (_pipe.Update(now, _settings, cs.Width, cs.Height, _k, !_settings.FullScreen || now - _lastMouse < ButtonsHideSec))
                 Invalidate();
-            }
             if (!double.IsNaN(_saveAt) && now >= _saveAt) SaveNow();
         }
 
-        void ReadMission(double now)
-        {
-            try
-            {
-                if (MissionSource != null)
-                {
-                    var items = MissionSource();
-                    _mission.Update(items, items == null ? 0 : items.Length);
-                    return;
-                }
-                if (_reader == null) return;
-                int n = _reader.ReadMission(ref _missionBuf, now);
-                if (n >= 0) _mission.Update(_missionBuf, n);
-            }
-            catch (Exception ex)
-            {
-                // e.g. collection modified while Mission Planner was writing it: keep the old mission, retry next second
-                Log.Fault("mission", ex);
-            }
-        }
-
-        void RenderBuffer()
-        {
-            var cs = ClientSize;
-            if (cs.Width <= 0 || cs.Height <= 0) return;
-            if (_buffer == null || _buffer.Width != cs.Width || _buffer.Height != cs.Height)
-            {
-                if (_buffer != null) _buffer.Dispose();
-                _buffer = new Bitmap(cs.Width, cs.Height, PixelFormat.Format32bppRgb);
-            }
-            using (var g = Graphics.FromImage(_buffer)) _renderer.Draw(g, _scene);
-            _lastHash = _scene.Hash;
-            _forceRender = false;
-            Renders++;
-        }
-
         /// <summary>Test hook: draw the current buffer as a fresh bitmap.</summary>
-        internal Bitmap SnapshotBuffer()
-        {
-            return _buffer == null ? null : (Bitmap)_buffer.Clone();
-        }
+        internal Bitmap SnapshotBuffer() { return _pipe.Snapshot(); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -336,17 +268,7 @@ namespace MissionMap.Plugin
         }
 
         /// <summary>Copies the changed region of the back buffer to the screen.</summary>
-        internal void PaintRegion(Graphics g, Rectangle clip)
-        {
-            if (_buffer == null)
-            {
-                g.Clear(_renderer.Background);
-                return;
-            }
-            clip.Intersect(new Rectangle(0, 0, _buffer.Width, _buffer.Height));
-            if (clip.Width <= 0 || clip.Height <= 0) return;
-            g.DrawImage(_buffer, clip, clip, GraphicsUnit.Pixel);
-        }
+        internal void PaintRegion(Graphics g, Rectangle clip) { _pipe.Paint(g, clip); }
 
         protected override void OnPaintBackground(PaintEventArgs e) { /* everything is painted in OnPaint */ }
 
@@ -355,7 +277,7 @@ namespace MissionMap.Plugin
             try
             {
                 base.OnResize(e);
-                _forceRender = true;
+                _pipe.ForceRender();
                 if (IsHandleCreated && Visible) Step(Now());
             }
             catch (Exception ex) { Log.Fault("resize", ex); }
@@ -383,119 +305,12 @@ namespace MissionMap.Plugin
             catch (Exception ex) { Log.Fault("move", ex); }
         }
 
-        // ---------------------------------------------------------------- input
-
-        protected override void WndProc(ref Message m)
-        {
-            try
-            {
-                switch (m.Msg)
-                {
-                    case WM_MOUSEACTIVATE:
-                        m.Result = (IntPtr)MA_NOACTIVATE;
-                        return;
-                    case WM_NCHITTEST:
-                        {
-                            long lp = m.LParam.ToInt64();
-                            int sx = (short)(lp & 0xFFFF), sy = (short)((lp >> 16) & 0xFFFF);
-                            NoteMouse();
-                            m.Result = (IntPtr)NcHitTest(PointToClient(new Point(sx, sy)));
-                            return;
-                        }
-                    case WM_NCLBUTTONDBLCLK:
-                        ToggleFullScreen();
-                        return;
-                    case WM_NCRBUTTONDOWN:
-                    case WM_CONTEXTMENU:
-                        return; // no maximise on double click, no system menu
-                    case WM_NCRBUTTONUP:
-                        ShowMenu(Cursor.Position, true);
-                        return;
-                }
-            }
-            catch (Exception ex)
-            {
-                InputFaults++;
-                Log.Fault("wndproc", ex);
-            }
-            base.WndProc(ref m);
-        }
-
-        internal int NcHitTest(Point client)
-        {
-            bool overBtn = _scene.ButtonsVisible && _scene.HitTest(client.X, client.Y) != Hit.None;
-            return WindowHit.Classify(client.X, client.Y, ClientSize.Width, ClientSize.Height, _k, _settings.Locked || _settings.FullScreen, overBtn);
-        }
-
-        internal void Wheel(int delta)
-        {
-            if (delta != 0) Zoom(delta > 0);
-        }
-
-        internal void ClickAt(Point client)
-        {
-            if (!_scene.ButtonsVisible) { NoteMouse(); Changed(); return; } // first touch only reveals the buttons
-            if (_scene.HitTest(client.X, client.Y) == Hit.Menu)
-                ShowMenu(PointToScreen(new Point((int)(_scene.MenuBtn.X - _scene.MenuBtn.R), (int)(_scene.MenuBtn.Y + _scene.MenuBtn.R))), false);
-        }
-
-        protected override void OnMouseDown(MouseEventArgs e)
-        {
-            try
-            {
-                base.OnMouseDown(e);
-                if (e.Button == MouseButtons.Right) { ShowMenu(PointToScreen(e.Location), true); return; }
-                if (e.Button == MouseButtons.Left) ClickAt(e.Location);
-            }
-            catch (Exception ex) { InputFaults++; Log.Fault("mouse", ex); }
-        }
-
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            try
-            {
-                base.OnMouseMove(e);
-                bool wasHidden = !_scene.ButtonsVisible;
-                NoteMouse();
-                if (wasHidden && _settings.FullScreen) Changed();
-            }
-            catch (Exception ex) { InputFaults++; Log.Fault("mouse-move", ex); }
-        }
-
-        protected override void OnMouseDoubleClick(MouseEventArgs e)
-        {
-            try
-            {
-                base.OnMouseDoubleClick(e);
-                if (e.Button == MouseButtons.Left && _scene.HitTest(e.X, e.Y) == Hit.None) ToggleFullScreen();
-            }
-            catch (Exception ex) { InputFaults++; Log.Fault("double-click", ex); }
-        }
-
-        protected override void OnMouseWheel(MouseEventArgs e)
-        {
-            try
-            {
-                base.OnMouseWheel(e);
-                Wheel(e.Delta);
-            }
-            catch (Exception ex) { InputFaults++; Log.Fault("wheel", ex); }
-        }
-
-        internal void Zoom(bool zoomIn)
-        {
-            // during auto zoom a manual step holds and steps the auto view; the saved zoom is not touched
-            if (_builder.Auto.Nudge(zoomIn)) { _forceRender = true; Step(Now()); return; }
-            bool ch = zoomIn ? _settings.ZoomIn() : _settings.ZoomOut();
-            if (ch) Changed();
-        }
-
-        internal AutoZoom Auto { get { return _builder.Auto; } }
+        internal AutoZoom Auto { get { return _pipe.Auto; } }
 
         void Changed()
         {
             MarkDirty();
-            _forceRender = true;
+            _pipe.ForceRender();
             Step(Now());
         }
 

@@ -4,6 +4,31 @@ namespace MissionMap.Core
     public enum DotKind : byte { Done = 0, Target = 1, Future = 2, Home = 3, HomeTarget = 4 }
     public enum Hit { None = 0, Menu = 1 }
 
+    /// <summary>One leg segment, already clipped, in screen pixels.</summary>
+    public struct Leg
+    {
+        public float X1, Y1, X2, Y2;
+        public LegKind Kind;
+    }
+
+    /// <summary>One waypoint (or home) dot in screen pixels with its label text.</summary>
+    public struct Dot
+    {
+        public float X, Y;
+        public DotKind Kind;
+        public string Text;
+    }
+
+    /// <summary>Edge hint for a waypoint that is off screen: pointer tip, angle and the number badge.</summary>
+    public struct Hint
+    {
+        public float X, Y, AngDeg;
+        /// <summary>Number badge centre.</summary>
+        public float BadgeX, BadgeY;
+        public string Num;
+        public bool Target, Home;
+    }
+
     public struct Btn
     {
         public float X, Y, R;
@@ -35,24 +60,15 @@ namespace MissionMap.Core
         public bool HeadingMarkVisible, TargetMarkVisible, CourseMarkVisible;
         public float HeadingMarkDeg, TargetMarkDeg, CourseMarkDeg; // screen angles, clockwise from up
 
-        // legs
+        // legs, dots and edge hints: fixed-capacity arrays, only the first *Count items are valid
         public int LegCount;
-        public float[] LX1 = new float[64], LY1 = new float[64], LX2 = new float[64], LY2 = new float[64];
-        public LegKind[] LKind = new LegKind[64];
+        public Leg[] Legs = new Leg[64];
 
-        // dots
         public int DotCount;
-        public float[] DX = new float[64], DY = new float[64];
-        public DotKind[] DKind = new DotKind[64];
-        public string[] DText = new string[64];
+        public Dot[] Dots = new Dot[64];
 
-        // edge hints
         public int HintCount;
-        public float[] HX = new float[64], HY = new float[64], HAngDeg = new float[64];
-        public float[] HBX = new float[64], HBY = new float[64]; // number badge centre
-        public string[] HNum = new string[64];
-        public bool[] HTarget = new bool[64];
-        public bool[] HHome = new bool[64];
+        public Hint[] Hints = new Hint[64];
 
         // vehicle
         public bool HasVehicle, HasHeading;
@@ -96,30 +112,6 @@ namespace MissionMap.Core
         public bool LinkBack;
 
         public long Hash;
-
-        internal void EnsureLegs(int n)
-        {
-            if (LX1.Length >= n) return;
-            int c = Grow(LX1.Length, n);
-            LX1 = new float[c]; LY1 = new float[c]; LX2 = new float[c]; LY2 = new float[c]; LKind = new LegKind[c];
-        }
-
-        internal void EnsureDots(int n)
-        {
-            if (DX.Length >= n) return;
-            int c = Grow(DX.Length, n);
-            DX = new float[c]; DY = new float[c]; DKind = new DotKind[c]; DText = new string[c];
-        }
-
-        internal void EnsureHints(int n)
-        {
-            if (HX.Length >= n) return;
-            int c = Grow(HX.Length, n);
-            HX = new float[c]; HY = new float[c]; HAngDeg = new float[c]; HBX = new float[c]; HBY = new float[c];
-            HNum = new string[c]; HTarget = new bool[c]; HHome = new bool[c];
-        }
-
-        static int Grow(int cur, int n) { int c = cur < 16 ? 16 : cur; while (c < n) c *= 2; return c; }
 
         public Hit HitTest(float x, float y)
         {

@@ -179,11 +179,11 @@ namespace MissionMap.Tests
             Assert.AreEqual("HOME", s.InfoWp);
             Assert.AreEqual("1.1 km", s.InfoDist);
             int active = 0, other = 0;
-            for (int i = 0; i < s.LegCount; i++) { if (s.LKind[i] == LegKind.Active) active++; else if (s.LKind[i] != LegKind.Done) other++; }
+            for (int i = 0; i < s.LegCount; i++) { if (s.Legs[i].Kind == LegKind.Active) active++; else if (s.Legs[i].Kind != LegKind.Done) other++; }
             Assert.AreEqual(1, active, "one blue line: to home");
             Assert.AreEqual(0, other, "all mission legs grey");
             bool homeTarget = false, wpTarget = false;
-            for (int i = 0; i < s.DotCount; i++) { if (s.DKind[i] == DotKind.HomeTarget) homeTarget = true; if (s.DKind[i] == DotKind.Target) wpTarget = true; }
+            for (int i = 0; i < s.DotCount; i++) { if (s.Dots[i].Kind == DotKind.HomeTarget) homeTarget = true; if (s.Dots[i].Kind == DotKind.Target) wpTarget = true; }
             Assert.IsTrue(homeTarget); Assert.IsFalse(wpTarget);
         }
 
@@ -203,9 +203,9 @@ namespace MissionMap.Tests
             var v = T.Vehicle(1068, 390, 250, 5); v.Mode = "RTL";
             var s = Build(v, new ViewSettings { ZoomIndex = 4 });
             bool hint = false;
-            for (int i = 0; i < s.HintCount; i++) if (s.HHome[i]) { hint = true; Assert.IsTrue(s.HTarget[i]); }
+            for (int i = 0; i < s.HintCount; i++) if (s.Hints[i].Home) { hint = true; Assert.IsTrue(s.Hints[i].Target); }
             Assert.IsTrue(hint);
-            for (int i = 0; i < s.HintCount; i++) Assert.IsTrue(s.HHome[i], "no waypoint hints in RTL");
+            for (int i = 0; i < s.HintCount; i++) Assert.IsTrue(s.Hints[i].Home, "no waypoint hints in RTL");
         }
 
         [Test]
@@ -215,7 +215,7 @@ namespace MissionMap.Tests
             var s = Build(v);
             Assert.IsTrue(s.Landing);
             Assert.IsFalse(s.InfoVisible);
-            for (int i = 0; i < s.LegCount; i++) Assert.AreEqual(LegKind.Done, s.LKind[i]);
+            for (int i = 0; i < s.LegCount; i++) Assert.AreEqual(LegKind.Done, s.Legs[i].Kind);
             v.Mode = "Loiter";
             s = Build(v);
             Assert.IsFalse(s.Landing); Assert.IsFalse(s.ReturningHome);

@@ -55,17 +55,17 @@ namespace MissionMap.Tests
             var m = T.Mission(T.DesignMission());
             var s = Build(new SceneBuilder(), m, T.Vehicle(1068, 390, 352, 5), new ViewSettings { AutoZoom = false, ZoomIndex = 4 });
             int home = -1;
-            for (int i = 0; i < s.HintCount; i++) if (s.HHome[i]) home = i;
+            for (int i = 0; i < s.HintCount; i++) if (s.Hints[i].Home) home = i;
             Assert.IsTrue(home >= 0, "home hinted");
-            Assert.AreEqual("H", s.HNum[home]);
-            Assert.IsFalse(s.HTarget[home]);
+            Assert.AreEqual("H", s.Hints[home].Num);
+            Assert.IsFalse(s.Hints[home].Target);
             // zoomed out so home is inside the ring: drawn as the H dot, no hint
             s = Build(new SceneBuilder(), m, T.Vehicle(1068, 390, 352, 5), new ViewSettings { AutoZoom = false, ZoomIndex = 9 });
-            for (int i = 0; i < s.HintCount; i++) Assert.IsFalse(s.HHome[i]);
+            for (int i = 0; i < s.HintCount; i++) Assert.IsFalse(s.Hints[i].Home);
             // Focus never draws the H dot, so home is always a hint
             s = Build(new SceneBuilder(), m, T.Vehicle(1068, 390, 352, 5), new ViewSettings { AutoZoom = false, ZoomIndex = 9, Mode = ViewMode.Focus });
             bool h = false;
-            for (int i = 0; i < s.HintCount; i++) h |= s.HHome[i];
+            for (int i = 0; i < s.HintCount; i++) h |= s.Hints[i].Home;
             Assert.IsTrue(h);
         }
 
@@ -85,7 +85,7 @@ namespace MissionMap.Tests
             var m = T.Mission(T.DesignMission());
             var s = Build(new SceneBuilder(), m, T.Vehicle(1068, 390, 352, 5), new ViewSettings { ZoomIndex = 9 });
             int next = 0, far = 0;
-            for (int i = 0; i < s.LegCount; i++) { if (s.LKind[i] == LegKind.Next) next++; if (s.LKind[i] == LegKind.Future) far++; }
+            for (int i = 0; i < s.LegCount; i++) { if (s.Legs[i].Kind == LegKind.Next) next++; if (s.Legs[i].Kind == LegKind.Future) far++; }
             Assert.AreEqual(1, next);
             Assert.AreEqual(1, far);
         }

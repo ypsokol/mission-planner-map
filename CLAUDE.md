@@ -15,7 +15,10 @@ navigates to the waypoints without the Mission Planner map. Opened from the Flig
     `AngleSmoother` tau 0.12 s for display heading, course-line `Hysteresis` show ≥1.5 m/s hide <0.8 m/s for 2 s,
     resets on disarm / link loss / gap >2 s / time back, keeps last good values when link not live),
     `SceneBuilder` → `Scene` (all screen primitives; Liang–Barsky clipping; hints; hash),
-    `ViewSettings` (parse never throws), `TextCache` (lazy, bounded preformatted strings → no allocations).
+    `ViewSettings` (parse never throws; one `Keys` table drives Serialize and Parse: a new setting = a field + one entry),
+    `TextCache` (lazy, bounded preformatted strings → no allocations).
+    Shared helpers: `Buffers` (grow-only arrays), `Fnv64` (hash), `Layout` (pixel constants that `SceneBuilder` and `Renderer` must agree on).
+    `Scene` holds typed items (`Leg`, `Dot`, `Hint` structs in arrays) with `*Count` fields.
 * `src/MissionMap.Plugin`
   * `MissionMapPlugin` — Init/Loaded/Loop/Exit, one entry in `Host.FDMenuMap` (map right-click). Owner chose: no
     top-menu backup. If the map menu is missing the window still reopens from settings (`visible=1`).
@@ -28,9 +31,10 @@ navigates to the waypoints without the Mission Planner map. Opened from the Flig
     (`WindowHit`), swallows NC double-click/system menu, 100 ms timer, mission read 1 Hz, render to
     `Format32bppRgb` back buffer only when `Scene.Hash` changes, OnPaint blits the clip rect. Settings saved 2 s
     after a change and on hide/exit. 50 consecutive tick faults → timer slows to 2 s.
-    Split in partials: `MapWindow.cs` (lifecycle, timer, input), `.Menu.cs` (≡ menu), `.Screens.cs` (monitors, full screen, DPI).
+    The data path (read → filter → build → draw into the back buffer) is `FramePipeline`; `MapWindow` keeps the window and thin pass-throughs for tests.
+    Split in partials: `MapWindow.cs` (lifecycle, timer), `.Input.cs` (WndProc, mouse, zoom), `.Menu.cs` (≡ menu), `.Screens.cs` (monitors, full screen, DPI).
     `SceneBuilder.Build` is a short list of steps (`ResetScene`, `ResolveNav`, `ChooseSpan`, `SetViewport`, `BuildMap`, `BuildVehicle`, `BuildReadouts`, `BuildDecorations`).
-  * `Renderer` + `Theme` — GDI+, pens/brushes/fonts per scale+theme, text widths cached, AntiAliasGridFit (no
+  * `Renderer` + `RenderKit` + `Theme` — GDI+. `RenderKit` owns every pen/brush/font and the text-width cache for one (theme, scale); `Renderer` rebuilds it on change. `Renderer` is partial: `.cs` (draw order, text helpers), `.Ring.cs`, `.Map.cs`, `.Hud.cs`. Pens/brushes/fonts per scale+theme, text widths cached, AntiAliasGridFit (no
     ClearType). Shipped theme: `Theme.DaylightDarkNav()` (E2); overlay = `Theme.OverlayOf(E2)` with key colour
     `Theme.OverlayKey` (1,0,1), casings and text halos. Other designs (Classic, HUD, Avionics, Night, Clean,
     Blueprint, Bold, Minimal, High) live only in `tools/DesignPreview/PreviewThemes.cs` and are not compiled into the plugin.

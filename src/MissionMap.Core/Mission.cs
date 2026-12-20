@@ -62,7 +62,7 @@ namespace MissionMap.Core
             if (count > items?.Length) count = items.Length;
             if (count > MaxItems) count = MaxItems;
 
-            if (_sortBuf.Length < count) _sortBuf = new RawMissionItem[NextCap(count)];
+            Buffers.Ensure(ref _sortBuf, count);
             int m = 0;
             bool hasHome = false;
             double hLat = 0, hLon = 0;
@@ -92,27 +92,23 @@ namespace MissionMap.Core
             }
             m = w;
 
-            long sig = 1469598103934665603L;
-            unchecked
+            var hash = Fnv64.Start();
+            hash.Add(m);
+            hash.Add(hasHome ? 1 : 0);
+            hash.Add(hLat);
+            hash.Add(hLon);
+            for (int i = 0; i < m; i++)
             {
-                sig = (sig ^ m) * 1099511628211L;
-                sig = (sig ^ (hasHome ? 1 : 0)) * 1099511628211L;
-                sig = (sig ^ BitConverter.DoubleToInt64Bits(hLat)) * 1099511628211L;
-                sig = (sig ^ BitConverter.DoubleToInt64Bits(hLon)) * 1099511628211L;
-                for (int i = 0; i < m; i++)
-                {
-                    sig = (sig ^ _sortBuf[i].Seq) * 1099511628211L;
-                    sig = (sig ^ BitConverter.DoubleToInt64Bits(_sortBuf[i].Lat)) * 1099511628211L;
-                    sig = (sig ^ BitConverter.DoubleToInt64Bits(_sortBuf[i].Lon)) * 1099511628211L;
-                }
+                hash.Add(_sortBuf[i].Seq);
+                hash.Add(_sortBuf[i].Lat);
+                hash.Add(_sortBuf[i].Lon);
             }
+            long sig = hash.Value;
             if (sig == Signature && m == Count && Version > 0) return false;
 
-            if (Seq.Length < m)
-            {
-                int cap = NextCap(m);
-                Seq = new int[cap]; Lat = new double[cap]; Lon = new double[cap];
-            }
+            Buffers.Ensure(ref Seq, m);
+            Buffers.Ensure(ref Lat, m);
+            Buffers.Ensure(ref Lon, m);
             for (int i = 0; i < m; i++)
             {
                 Seq[i] = _sortBuf[i].Seq; Lat[i] = _sortBuf[i].Lat; Lon[i] = _sortBuf[i].Lon;
@@ -137,13 +133,6 @@ namespace MissionMap.Core
             int w = (int)Math.Round(wpno);
             for (int i = 0; i < Count; i++) if (Seq[i] >= w) return i;
             return -1;
-        }
-
-        static int NextCap(int n)
-        {
-            int c = 64;
-            while (c < n) c *= 2;
-            return c;
         }
     }
 }

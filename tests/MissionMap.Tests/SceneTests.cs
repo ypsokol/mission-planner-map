@@ -18,7 +18,7 @@ namespace MissionMap.Tests
 
         static int FindDot(Scene s, string text)
         {
-            for (int i = 0; i < s.DotCount; i++) if (s.DText[i] == text) return i;
+            for (int i = 0; i < s.DotCount; i++) if (s.Dots[i].Text == text) return i;
             return -1;
         }
 
@@ -32,10 +32,10 @@ namespace MissionMap.Tests
             Assert.AreEqual(s.Cx, s.VX, 0.01); Assert.AreEqual(s.Cy, s.VY, 0.01);
             int d = FindDot(s, "1");
             Assert.IsTrue(d >= 0);
-            Assert.AreEqual(s.Cx, s.DX[d], 0.5);
+            Assert.AreEqual(s.Cx, s.Dots[d].X, 0.5);
             double pxPerM = 2 * s.R / 400.0;
-            Assert.AreEqual(s.Cy - 100 * pxPerM, s.DY[d], 1.0);
-            Assert.AreEqual(DotKind.Target, s.DKind[d]);
+            Assert.AreEqual(s.Cy - 100 * pxPerM, s.Dots[d].Y, 1.0);
+            Assert.AreEqual(DotKind.Target, s.Dots[d].Kind);
         }
 
         [Test]
@@ -44,8 +44,8 @@ namespace MissionMap.Tests
             var m = T.Mission(new[] { T.Wp(0, 0, 0), T.Wp(1, 100, 0) }); // due east
             var s = Build(m, T.Vehicle(0, 0, 90, 1), new ViewSettings { AutoZoom = false, ZoomIndex = 4 });
             int d = FindDot(s, "1");
-            Assert.AreEqual(s.Cx, s.DX[d], 0.5);
-            Assert.IsTrue(s.DY[d] < s.Cy - 50);
+            Assert.AreEqual(s.Cx, s.Dots[d].X, 0.5);
+            Assert.IsTrue(s.Dots[d].Y < s.Cy - 50);
             Assert.AreEqual(0, s.VAngDeg, 0.01);          // arrow points up
             Assert.AreEqual(0, s.HeadingMarkDeg, 0.01);    // heading mark at top
             Assert.AreEqual(-90, s.RotDeg, 0.01);
@@ -69,9 +69,9 @@ namespace MissionMap.Tests
             int active = 0, planned = 0, done = 0;
             for (int i = 0; i < s.LegCount; i++)
             {
-                if (s.LKind[i] == LegKind.Active) active++;
-                if (s.LKind[i] == LegKind.Planned) planned++;
-                if (s.LKind[i] == LegKind.Done) done++;
+                if (s.Legs[i].Kind == LegKind.Active) active++;
+                if (s.Legs[i].Kind == LegKind.Planned) planned++;
+                if (s.Legs[i].Kind == LegKind.Done) done++;
             }
             Assert.AreEqual(1, active); Assert.AreEqual(1, planned); Assert.IsTrue(done >= 2);
             var vs2 = new ViewSettings { AutoZoom = false, ZoomIndex = 5, InfoLine = true };
@@ -89,9 +89,9 @@ namespace MissionMap.Tests
             Assert.IsTrue(s.HintCount >= 1);
             for (int i = 0; i < s.HintCount; i++)
             {
-                double r = Math.Sqrt((s.HX[i] - s.Cx) * (s.HX[i] - s.Cx) + (s.HY[i] - s.Cy) * (s.HY[i] - s.Cy));
+                double r = Math.Sqrt((s.Hints[i].X - s.Cx) * (s.Hints[i].X - s.Cx) + (s.Hints[i].Y - s.Cy) * (s.Hints[i].Y - s.Cy));
                 Assert.AreEqual(s.R - 34, r, 0.6);
-                Assert.IsFalse(s.HNum[i] == "5", "target 5 is visible, no hint for it");
+                Assert.IsFalse(s.Hints[i].Num == "5", "target 5 is visible, no hint for it");
             }
             // zoomed far out: everything visible, no hints
             vs.ZoomIndex = 9;
@@ -114,7 +114,7 @@ namespace MissionMap.Tests
         static int WpHints(Scene s)
         {
             int n = 0;
-            for (int i = 0; i < s.HintCount; i++) if (!s.HHome[i]) n++;
+            for (int i = 0; i < s.HintCount; i++) if (!s.Hints[i].Home) n++;
             return n;
         }
 
@@ -124,8 +124,8 @@ namespace MissionMap.Tests
             var m = T.Mission(T.DesignMission());
             var vs = new ViewSettings { AutoZoom = false, Mode = ViewMode.Focus, ZoomIndex = 9 };
             var s = Build(m, T.Vehicle(1068, 390, 352, 5), vs);
-            for (int i = 0; i < s.DotCount; i++) Assert.IsTrue(s.DText[i] == "5" || s.DText[i] == "6", "dot " + s.DText[i]);
-            for (int i = 0; i < s.LegCount; i++) Assert.IsFalse(s.LKind[i] == LegKind.Done);
+            for (int i = 0; i < s.DotCount; i++) Assert.IsTrue(s.Dots[i].Text == "5" || s.Dots[i].Text == "6", "dot " + s.Dots[i].Text);
+            for (int i = 0; i < s.LegCount; i++) Assert.IsFalse(s.Legs[i].Kind == LegKind.Done);
             Assert.IsTrue(s.ScaleVisible);
             Assert.AreEqual(s.W / 2f, s.VX, 0.01);
             Assert.AreEqual(s.H * 0.68f, s.VY, 0.5);
@@ -142,10 +142,10 @@ namespace MissionMap.Tests
                 var s = Build(m, T.Vehicle(10, 10, 17, 9), new ViewSettings { AutoZoom = false, Mode = mode, ZoomIndex = 0 });
                 for (int i = 0; i < s.LegCount; i++)
                 {
-                    Assert.IsTrue(T.Finite(s.LX1[i]) && T.Finite(s.LY2[i]));
-                    Assert.IsTrue(Math.Abs(s.LX1[i]) < 2000 && Math.Abs(s.LY1[i]) < 2000 && Math.Abs(s.LX2[i]) < 2000 && Math.Abs(s.LY2[i]) < 2000);
+                    Assert.IsTrue(T.Finite(s.Legs[i].X1) && T.Finite(s.Legs[i].Y2));
+                    Assert.IsTrue(Math.Abs(s.Legs[i].X1) < 2000 && Math.Abs(s.Legs[i].Y1) < 2000 && Math.Abs(s.Legs[i].X2) < 2000 && Math.Abs(s.Legs[i].Y2) < 2000);
                 }
-                for (int i = 0; i < s.HintCount; i++) Assert.IsTrue(T.Finite(s.HX[i]) && T.Finite(s.HY[i]));
+                for (int i = 0; i < s.HintCount; i++) Assert.IsTrue(T.Finite(s.Hints[i].X) && T.Finite(s.Hints[i].Y));
             }
         }
 
@@ -313,11 +313,11 @@ namespace MissionMap.Tests
                 float k = r.Next(20) == 0 ? (float)Hostile(r, 1) : (float)(0.75 + r.NextDouble() * 2);
                 b.Build(s, m, ref inp, vs, w, h, k);
                 for (int i = 0; i < s.LegCount; i++)
-                    if (!T.Finite(s.LX1[i]) || !T.Finite(s.LY1[i]) || !T.Finite(s.LX2[i]) || !T.Finite(s.LY2[i])) Assert.IsTrue(false, "non-finite leg at iteration " + iter);
+                    if (!T.Finite(s.Legs[i].X1) || !T.Finite(s.Legs[i].Y1) || !T.Finite(s.Legs[i].X2) || !T.Finite(s.Legs[i].Y2)) Assert.IsTrue(false, "non-finite leg at iteration " + iter);
                 for (int i = 0; i < s.DotCount; i++)
-                    if (!T.Finite(s.DX[i]) || !T.Finite(s.DY[i])) Assert.IsTrue(false, "non-finite dot at iteration " + iter);
+                    if (!T.Finite(s.Dots[i].X) || !T.Finite(s.Dots[i].Y)) Assert.IsTrue(false, "non-finite dot at iteration " + iter);
                 for (int i = 0; i < s.HintCount; i++)
-                    if (!T.Finite(s.HX[i]) || !T.Finite(s.HBX[i])) Assert.IsTrue(false, "non-finite hint at iteration " + iter);
+                    if (!T.Finite(s.Hints[i].X) || !T.Finite(s.Hints[i].BadgeX)) Assert.IsTrue(false, "non-finite hint at iteration " + iter);
                 if (s.HasVehicle && (!T.Finite(s.VX) || !T.Finite(s.CourseX) || !T.Finite(s.HeadX))) Assert.IsTrue(false, "non-finite vehicle at iteration " + iter);
             }
         }
@@ -346,8 +346,8 @@ namespace MissionMap.Tests
                 vs.Mode = (i / 3000) % 2 == 0 ? ViewMode.Ring : ViewMode.Focus;
                 b.Build(s, m, ref inp, vs, 420, 420, 1f);
                 bool seen = false;
-                for (int q = 0; q < s.DotCount; q++) if (s.DKind[q] == DotKind.Target) seen = true;
-                for (int q = 0; q < s.HintCount; q++) if (s.HTarget[q]) seen = true;
+                for (int q = 0; q < s.DotCount; q++) if (s.Dots[q].Kind == DotKind.Target) seen = true;
+                for (int q = 0; q < s.HintCount; q++) if (s.Hints[q].Target) seen = true;
                 if (!seen) missing++;
             }
             Console.WriteLine("    frames without target shown: " + missing);

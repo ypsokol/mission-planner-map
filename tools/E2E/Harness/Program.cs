@@ -194,10 +194,14 @@ namespace MissionMap.E2E
                 Check((bool)Get(mission, "HasHome"), "home read from seq 0");
                 Check(Get(scene, "Link").ToString() == "Live", "link live");
                 Check((bool)Get(scene, "HasVehicle"), "vehicle position read");
-                var dtext = (string[])Get(scene, "DText"); var dkind = (Array)Get(scene, "DKind");
+                var dotItems = (Array)Get(scene, "Dots");
                 int dots = (int)Get(scene, "DotCount");
                 bool target5 = false;
-                for (int i = 0; i < dots; i++) if (dtext[i] == "5" && dkind.GetValue(i).ToString() == "Target") target5 = true;
+                for (int i = 0; i < dots; i++)
+                {
+                    var dot = dotItems.GetValue(i);
+                    if ((string)Get(dot, "Text") == "5" && Get(dot, "Kind").ToString() == "Target") target5 = true;
+                }
                 Check(target5, "target waypoint 5 from wpno");
                 // ground speed must be SI (stub displays km/h): first time tick = 12.4 m/s * step seconds
                 float vx = (float)Get(scene, "VX"), vy = (float)Get(scene, "VY");

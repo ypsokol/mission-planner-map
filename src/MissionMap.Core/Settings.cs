@@ -56,75 +56,86 @@ namespace MissionMap.Core
 
         public ViewSettings Clone() { return (ViewSettings)MemberwiseClone(); }
 
+        /// <summary>One persisted setting: file key, how to write it, how to read it (v lower-cased, raw as typed).</summary>
+        sealed class Key
+        {
+            public readonly string Name;
+            public readonly Func<ViewSettings, string> Write;   // null = legacy key, read only
+            public readonly Action<ViewSettings, string, string> Read;
+            public Key(string name, Func<ViewSettings, string> write, Action<ViewSettings, string, string> read)
+            { Name = name; Write = write; Read = read; }
+        }
+
+        static string B(bool b) { return b ? "1" : "0"; }
+        static string I(int i) { return i.ToString(CultureInfo.InvariantCulture); }
+        static bool IsOn(string v) { return v == "1" || v == "true"; }
+        static bool IsNotOff(string v) { return !(v == "0" || v == "false"); }
+        static bool Int(string v, out int i) { return int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out i); }
+
+        // Order = order in the file. Adding a setting: one field plus one entry here.
+        static readonly Key[] Keys =
+        {
+            new Key("mode", s => s.Mode == ViewMode.Focus ? "focus" : "ring", (s, v, r) => s.Mode = v == "focus" ? ViewMode.Focus : ViewMode.Ring),
+            new Key("orientation", s => s.Orient == MapOrientation.NorthUp ? "north" : "track", (s, v, r) => s.Orient = v == "north" ? MapOrientation.NorthUp : MapOrientation.TrackUp),
+            new Key("hints", s => s.Hints == HintsAll ? "all" : I(s.Hints), (s, v, r) => { int i; s.Hints = v == "all" ? HintsAll : Int(v, out i) ? NormHints(i) : 2; }),
+            new Key("zoom", s => I(s.ZoomIndex), (s, v, r) => { int i; if (Int(v, out i)) s.ZoomIndex = ClampZoom(i); }),
+            new Key("locked", s => B(s.Locked), (s, v, r) => s.Locked = IsOn(v)),
+            new Key("topmost", s => B(s.TopMost), (s, v, r) => s.TopMost = IsNotOff(v)),
+            new Key("visible", s => B(s.Visible), (s, v, r) => s.Visible = IsOn(v)),
+            new Key("infoline", s => B(s.InfoLine), (s, v, r) => s.InfoLine = IsNotOff(v)),
+            new Key("overlay", null, (s, v, r) => s.Overlay = IsOn(v)), // 1.1–1.3 files
+            new Key("background", s => s.Background == BackgroundMode.Transparent ? "transparent" : s.Background == BackgroundMode.RingOnly ? "ring" : "solid",
+                (s, v, r) => s.Background = v == "transparent" ? BackgroundMode.Transparent : v == "ring" ? BackgroundMode.RingOnly : BackgroundMode.Solid),
+            new Key("arrival", s => I(s.ArrivalM), (s, v, r) => { int i; if (Int(v, out i)) s.ArrivalM = Clamp(i, 5, 500); }),
+            new Key("fullscreen", s => B(s.FullScreen), (s, v, r) => s.FullScreen = IsOn(v)),
+            new Key("autozoom", s => B(s.AutoZoom), (s, v, r) => s.AutoZoom = IsNotOff(v)),
+            new Key("monitor", s => CleanName(s.Monitor), (s, v, r) => s.Monitor = CleanName(r)),
+            new Key("x", s => s.HasPosition ? I(s.X) : null, (s, v, r) => { int i; if (Int(v, out i) && i > -100000 && i < 100000) { s.X = i; s._gotX = true; } }),
+            new Key("y", s => s.HasPosition ? I(s.Y) : null, (s, v, r) => { int i; if (Int(v, out i) && i > -100000 && i < 100000) { s.Y = i; s._gotY = true; } }),
+            new Key("width", s => I(s.Width), (s, v, r) => { int i; if (Int(v, out i)) s.Width = Clamp(i, MinWidth, MaxSize); }),
+            new Key("height", s => I(s.Height), (s, v, r) => { int i; if (Int(v, out i)) s.Height = Clamp(i, MinHeight, MaxSize); }),
+        };
+
+        static readonly System.Collections.Generic.Dictionary<string, Key> ByName = BuildIndex();
+        static System.Collections.Generic.Dictionary<string, Key> BuildIndex()
+        {
+            var d = new System.Collections.Generic.Dictionary<string, Key>(Keys.Length);
+            foreach (var k in Keys) d[k.Name] = k;
+            return d;
+        }
+
+        bool _gotX, _gotY; // x and y both present in the parsed text
+
         public string Serialize()
         {
             var sb = new StringBuilder(256);
             sb.Append("# Mission Map plugin settings\n");
-            Add(sb, "mode", Mode == ViewMode.Focus ? "focus" : "ring");
-            Add(sb, "orientation", Orient == MapOrientation.NorthUp ? "north" : "track");
-            Add(sb, "hints", Hints == HintsAll ? "all" : Hints.ToString(CultureInfo.InvariantCulture));
-            Add(sb, "zoom", ZoomIndex.ToString(CultureInfo.InvariantCulture));
-            Add(sb, "locked", Locked ? "1" : "0");
-            Add(sb, "topmost", TopMost ? "1" : "0");
-            Add(sb, "visible", Visible ? "1" : "0");
-            Add(sb, "infoline", InfoLine ? "1" : "0");
-            Add(sb, "background", Background == BackgroundMode.Transparent ? "transparent" : Background == BackgroundMode.RingOnly ? "ring" : "solid");
-            Add(sb, "arrival", ArrivalM.ToString(CultureInfo.InvariantCulture));
-            Add(sb, "fullscreen", FullScreen ? "1" : "0");
-            Add(sb, "autozoom", AutoZoom ? "1" : "0");
-            Add(sb, "monitor", CleanName(Monitor));
-            if (HasPosition)
+            foreach (var k in Keys)
             {
-                Add(sb, "x", X.ToString(CultureInfo.InvariantCulture));
-                Add(sb, "y", Y.ToString(CultureInfo.InvariantCulture));
+                if (k.Write == null) continue;
+                var v = k.Write(this);
+                if (v != null) sb.Append(k.Name).Append('=').Append(v).Append('\n');
             }
-            Add(sb, "width", Width.ToString(CultureInfo.InvariantCulture));
-            Add(sb, "height", Height.ToString(CultureInfo.InvariantCulture));
             return sb.ToString();
         }
-
-        static void Add(StringBuilder sb, string k, string v) { sb.Append(k).Append('=').Append(v).Append('\n'); }
 
         public static ViewSettings Parse(string text)
         {
             var s = new ViewSettings();
             if (string.IsNullOrEmpty(text)) return s;
             if (text.Length > 65536) text = text.Substring(0, 65536);
-            bool hx = false, hy = false;
             foreach (var raw in text.Split('\n'))
             {
                 var line = raw.Trim();
                 if (line.Length == 0 || line[0] == '#') continue;
                 int eq = line.IndexOf('=');
                 if (eq <= 0) continue;
-                var k = line.Substring(0, eq).Trim().ToLowerInvariant();
+                Key key;
+                if (!ByName.TryGetValue(line.Substring(0, eq).Trim().ToLowerInvariant(), out key)) continue;
                 var rawV = line.Substring(eq + 1).Trim();
-                var v = rawV.ToLowerInvariant();
-                int iv;
-                bool isInt = int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out iv);
-                switch (k)
-                {
-                    case "mode": s.Mode = v == "focus" ? ViewMode.Focus : ViewMode.Ring; break;
-                    case "orientation": s.Orient = v == "north" ? MapOrientation.NorthUp : MapOrientation.TrackUp; break;
-                    case "hints": s.Hints = v == "all" ? HintsAll : isInt ? NormHints(iv) : 2; break;
-                    case "zoom": if (isInt) s.ZoomIndex = ClampZoom(iv); break;
-                    case "locked": s.Locked = v == "1" || v == "true"; break;
-                    case "topmost": s.TopMost = !(v == "0" || v == "false"); break;
-                    case "visible": s.Visible = v == "1" || v == "true"; break;
-                    case "infoline": s.InfoLine = !(v == "0" || v == "false"); break;
-                    case "overlay": s.Overlay = v == "1" || v == "true"; break; // 1.1–1.3 files
-                    case "background": s.Background = v == "transparent" ? BackgroundMode.Transparent : v == "ring" ? BackgroundMode.RingOnly : BackgroundMode.Solid; break;
-                    case "arrival": if (isInt) s.ArrivalM = Clamp(iv, 5, 500); break;
-                    case "autozoom": s.AutoZoom = !(v == "0" || v == "false"); break;
-                    case "fullscreen": s.FullScreen = v == "1" || v == "true"; break;
-                    case "monitor": s.Monitor = CleanName(rawV); break;
-                    case "x": if (isInt && iv > -100000 && iv < 100000) { s.X = iv; hx = true; } break;
-                    case "y": if (isInt && iv > -100000 && iv < 100000) { s.Y = iv; hy = true; } break;
-                    case "width": if (isInt) s.Width = Clamp(iv, MinWidth, MaxSize); break;
-                    case "height": if (isInt) s.Height = Clamp(iv, MinHeight, MaxSize); break;
-                }
+                key.Read(s, rawV.ToLowerInvariant(), rawV);
             }
-            s.HasPosition = hx && hy;
+            s.HasPosition = s._gotX && s._gotY;
             return s;
         }
 

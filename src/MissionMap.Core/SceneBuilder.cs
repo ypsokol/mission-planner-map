@@ -101,7 +101,7 @@ namespace MissionMap.Core
             s.RotDeg = 0;
             s.PredCount = 0;
             s.LinkBack = inp.LinkBack;
-            s.MenuBtn = new Btn { X = w - 22 * k, Y = 22 * k, R = 15 * k };
+            s.MenuBtn = new Btn { X = w - Layout.MenuBtnInset * k, Y = Layout.MenuBtnInset * k, R = Layout.MenuBtnRadius * k };
         }
 
         /// <summary>Home: the one the vehicle uses, else the mission's.</summary>
@@ -165,8 +165,8 @@ namespace MissionMap.Core
             if (vs.Mode == ViewMode.Ring)
             {
                 // keep the top free for the info line so the ring never jumps when it appears
-                float top = vs.InfoLine ? 52f * k : 0f;
-                s.R = Math.Max(20f, Math.Min(w, h - top) / 2f - 6f * k);
+                float top = vs.InfoLine ? Layout.InfoBand * k : 0f;
+                s.R = Math.Max(Layout.RingMinRadius, Math.Min(w, h - top) / 2f - Layout.RingMargin * k);
                 s.Cx = w / 2f; s.Cy = (h + top) / 2f;
                 _ax = s.Cx; _ay = s.Cy;
                 _mpp = span / (2.0 * s.R);
@@ -175,7 +175,7 @@ namespace MissionMap.Core
             else
             {
                 s.R = 0; s.Cx = w / 2f; s.Cy = h / 2f;
-                _ax = w / 2.0; _ay = h * (trackUp ? 0.68 : 0.5);
+                _ax = w / 2.0; _ay = h * (trackUp ? Layout.FocusAnchorTrackUp : 0.5);
                 _mpp = span / Math.Min(w, h);
                 _vx0 = 0; _vy0 = 0; _vx1 = w; _vy1 = h;
             }
@@ -184,7 +184,7 @@ namespace MissionMap.Core
         /// <summary>Legs, waypoint dots, edge hints and the RTL line to home.</summary>
         void BuildMap(Scene s, Mission m, ViewSettings vs, bool vp, int target, float k)
         {
-            float pad = 40f * k;
+            float pad = Layout.ClipPad * k;
             float cx0 = _vx0 - pad, cy0 = _vy0 - pad, cx1 = _vx1 + pad, cy1 = _vy1 + pad;
             bool focusOnly = vs.Mode == ViewMode.Focus && target >= 0;
             BuildLegs(s, m, target, focusOnly, vp, _ax, _ay, cx0, cy0, cx1, cy1);
@@ -260,7 +260,7 @@ namespace MissionMap.Core
         /// <summary>North arrow position, span text, and the scale bar in Focus.</summary>
         void BuildDecorations(Scene s, ViewSettings vs, double span, float k)
         {
-            s.NorthX = 24 * k; s.NorthY = 26 * k;
+            s.NorthX = Layout.NorthX * k; s.NorthY = Layout.NorthY * k;
             s.SpanM = span;
             bool auto = Auto.Active || Auto.Held;
             if (vs.Mode == ViewMode.Ring)
@@ -272,7 +272,7 @@ namespace MissionMap.Core
             double nice = NiceLength(s.W * 0.25 * _mpp);
             s.ScaleVisible = true;
             s.ScaleLen = (float)(nice / _mpp);
-            s.ScaleX = 14 * k; s.ScaleY = s.H - 12 * k;
+            s.ScaleX = Layout.ScaleBarX * k; s.ScaleY = s.H - Layout.ScaleBarFromBottom * k;
             s.ScaleText = TextCache.Distance(nice);
         }
 
@@ -303,11 +303,8 @@ namespace MissionMap.Core
             else f = _frame.Valid ? _frame : LocalFrame.At(0.000001, 0.000001);
             if (!f.Valid) f = LocalFrame.At(0.000001, 0.000001);
             _frame = f;
-            if (_e.Length < m.Count)
-            {
-                int c = _e.Length; while (c < m.Count) c *= 2;
-                _e = new double[c]; _n = new double[c];
-            }
+            Buffers.Ensure(ref _e, m.Count);
+            Buffers.Ensure(ref _n, m.Count);
             for (int i = 0; i < m.Count; i++) _frame.ToLocal(m.Lat[i], m.Lon[i], out _e[i], out _n[i]);
             _missionVersion = m.Version;
         }
@@ -329,7 +326,7 @@ namespace MissionMap.Core
         void BuildLegs(Scene s, Mission m, int target, bool focusOnly, bool vp, double vsx, double vsy,
                        float x0, float y0, float x1, float y1)
         {
-            s.EnsureLegs(m.Count + 2);
+            Buffers.Ensure(ref s.Legs, m.Count + 2);
             for (int i = 0; i < m.Count; i++)
             {
                 double px, py;
@@ -366,15 +363,15 @@ namespace MissionMap.Core
         {
             if (!Clip(ref ax, ref ay, ref bx, ref by, x0, y0, x1, y1)) return false;
             int j = s.LegCount;
-            if (j >= s.LX1.Length) return false;
-            s.LX1[j] = (float)ax; s.LY1[j] = (float)ay; s.LX2[j] = (float)bx; s.LY2[j] = (float)by; s.LKind[j] = kind;
+            if (j >= s.Legs.Length) return false;
+            s.Legs[j] = new Leg { X1 = (float)ax, Y1 = (float)ay, X2 = (float)bx, Y2 = (float)by, Kind = kind };
             s.LegCount = j + 1;
             return true;
         }
 
         void BuildDots(Scene s, Mission m, int target, bool focusOnly, float x0, float y0, float x1, float y1, float k)
         {
-            s.EnsureDots(m.Count + 1);
+            Buffers.Ensure(ref s.Dots, m.Count + 1);
             if (_hOk && (!focusOnly || s.ReturningHome)) AddDot(s, _hE, _hN, s.ReturningHome ? DotKind.HomeTarget : DotKind.Home, "H", x0, y0, x1, y1, k);
             for (int i = 0; i < m.Count; i++)
             {
@@ -390,8 +387,8 @@ namespace MissionMap.Core
             ToScreen(e, n, out x, out y);
             if (!Inside(s, x, y, 2 * k)) return;
             int j = s.DotCount;
-            if (j >= s.DX.Length) return;
-            s.DX[j] = (float)x; s.DY[j] = (float)y; s.DKind[j] = kind; s.DText[j] = text;
+            if (j >= s.Dots.Length) return;
+            s.Dots[j] = new Dot { X = (float)x, Y = (float)y, Kind = kind, Text = text };
             s.DotCount = j + 1;
         }
 
@@ -411,8 +408,8 @@ namespace MissionMap.Core
             int n = ViewSettings.NormHints(vs.Hints);
             int first = target < 0 ? 0 : target;
             int last = target < 0 ? -1 : n == ViewSettings.HintsAll ? m.Count - 1 : Math.Min(m.Count - 1, target + n);
-            s.EnsureHints(Math.Max(0, last - first + 1) + 1);
-            float margin = 16 * k;
+            Buffers.Ensure(ref s.Hints, Math.Max(0, last - first + 1) + 1);
+            float margin = Layout.HintFocusMargin * k;
             // waypoints first, home last: a hint that overlaps an earlier one is dropped, and the target wins
             int nWp = Math.Max(0, last - first + 1);
             int total = nWp + (_hOk && vp ? 1 : 0);
@@ -425,7 +422,7 @@ namespace MissionMap.Core
                 ToScreen(ie, inn, out px, out py);
                 // the H dot is not drawn in Focus, so home is always shown as an edge hint there
                 bool focusHome = home && s.Mode == ViewMode.Focus && target >= 0 && !s.ReturningHome;
-                if (!focusHome && Inside(s, px, py, s.Mode == ViewMode.Ring ? 8 * k : margin)) continue;
+                if (!focusHome && Inside(s, px, py, s.Mode == ViewMode.Ring ? Layout.HintRingDotInset * k : margin)) continue;
                 double ox = s.Mode == ViewMode.Ring ? s.Cx : _ax, oy = s.Mode == ViewMode.Ring ? s.Cy : _ay;
                 double dx = px - ox, dy = py - oy;
                 double d = Math.Sqrt(dx * dx + dy * dy);
@@ -434,8 +431,8 @@ namespace MissionMap.Core
                 double tx, ty;
                 if (s.Mode == ViewMode.Ring)
                 {
-                    double rp = s.R - 34 * k;
-                    if (rp < 30 * k) rp = s.R * 0.75;
+                    double rp = s.R - Layout.HintRingInset * k;
+                    if (rp < Layout.HintRingMinRadius * k) rp = s.R * 0.75;
                     tx = s.Cx + dx * rp; ty = s.Cy + dy * rp;
                 }
                 else
@@ -444,22 +441,25 @@ namespace MissionMap.Core
                     if (t == double.MaxValue || t < 0) continue;
                     tx = ox + dx * t; ty = oy + dy * t;
                 }
-                double bx = tx - dx * 22 * k, by = ty - dy * 22 * k;
+                double bx = tx - dx * Layout.HintBadgeBack * k, by = ty - dy * Layout.HintBadgeBack * k;
                 bool overlap = false;
                 for (int o = 0; o < s.HintCount; o++)
                 {
-                    double ex = s.HBX[o] - bx, ey = s.HBY[o] - by;
-                    if (ex * ex + ey * ey < 24 * k * 24 * k) { overlap = true; break; }
+                    double ex = s.Hints[o].BadgeX - bx, ey = s.Hints[o].BadgeY - by;
+                    if (ex * ex + ey * ey < Layout.HintMinGap * k * Layout.HintMinGap * k) { overlap = true; break; }
                 }
                 if (overlap) continue;
                 int j = s.HintCount;
-                if (j >= s.HX.Length) break;
-                s.HX[j] = (float)tx; s.HY[j] = (float)ty;
-                s.HAngDeg[j] = (float)(Math.Atan2(dy, dx) * 180.0 / Math.PI);
-                s.HBX[j] = (float)bx; s.HBY[j] = (float)by;
-                s.HHome[j] = home;
-                s.HNum[j] = home ? "H" : TextCache.Int(m.Seq[i]);
-                s.HTarget[j] = home ? s.ReturningHome : i == target;
+                if (j >= s.Hints.Length) break;
+                s.Hints[j] = new Hint
+                {
+                    X = (float)tx, Y = (float)ty,
+                    AngDeg = (float)(Math.Atan2(dy, dx) * 180.0 / Math.PI),
+                    BadgeX = (float)bx, BadgeY = (float)by,
+                    Home = home,
+                    Num = home ? "H" : TextCache.Int(m.Seq[i]),
+                    Target = home ? s.ReturningHome : i == target,
+                };
                 s.HintCount = j + 1;
             }
         }
@@ -477,10 +477,10 @@ namespace MissionMap.Core
         /// <summary>Screen distance from the drone along a screen angle to the edge of the map (ring: inside the band).</summary>
         double EdgeDist(Scene s, double screenDeg, int w, int h, float k)
         {
-            if (s.Mode == ViewMode.Ring) return Math.Max(20 * k, s.R - 30 * k);
+            if (s.Mode == ViewMode.Ring) return Math.Max(Layout.MinLineLength * k, s.R - Layout.LineEndInsetRing * k);
             double a = screenDeg * Math.PI / 180.0;
-            double t = RayToRect(_ax, _ay, Math.Sin(a), -Math.Cos(a), w, h, 4 * k);
-            return !Geo.IsFinite(t) || t < 20 * k ? 20 * k : t;
+            double t = RayToRect(_ax, _ay, Math.Sin(a), -Math.Cos(a), w, h, Layout.LineEndInsetFocus * k);
+            return !Geo.IsFinite(t) || t < Layout.MinLineLength * k ? Layout.MinLineLength * k : t;
         }
 
         /// <summary>Distance along the unit direction (dx, dy) from (ox, oy) to the border of the w×h rectangle shrunk by margin. MaxValue if the direction is zero.</summary>
@@ -503,14 +503,14 @@ namespace MissionMap.Core
             double a = screenCourseDeg * Math.PI / 180.0, perSec = gs / _mpp;
             double sx = Math.Sin(a), sy = -Math.Cos(a);
             int step = 10;
-            while (step * perSec < 26 * k && step < 60) step = step == 10 ? 30 : 60;
-            if (step * perSec < 26 * k) return;
+            while (step * perSec < Layout.TickMinSpacing * k && step < 60) step = step == 10 ? 30 : 60;
+            if (step * perSec < Layout.TickMinSpacing * k) return;
             s.PredStepSec = step;
             int c = 0;
             for (int i = 1; c < Scene.PredMax; i++)
             {
                 double d = i * step * perSec;
-                if (d > lenPx - 24 * k) break; // keep clear of the arrow tip
+                if (d > lenPx - Layout.TickArrowClear * k) break; // keep clear of the arrow tip
                 s.PredX[c] = (float)(_ax + sx * d); s.PredY[c] = (float)(_ay + sy * d); c++;
             }
             s.PredCount = c;
@@ -548,36 +548,33 @@ namespace MissionMap.Core
             return n * p;
         }
 
+        /// <summary>Fingerprint of everything drawn; the window re-renders only when it changes.</summary>
         static long ComputeHash(Scene s)
         {
-            unchecked
+            var h = Fnv64.Start();
+            h.Add(s.W); h.Add(s.H); h.Add((int)s.Mode); h.Add((int)s.Orient);
+            h.Add(s.Greyed ? 1 : 0); h.Add(Q(s.RotDeg * 10));
+            for (int i = 0; i < s.LegCount; i++)
             {
-                long h = 1469598103934665603L;
-                h = Mix(h, s.W); h = Mix(h, s.H); h = Mix(h, (int)s.Mode); h = Mix(h, (int)s.Orient);
-                h = Mix(h, s.Greyed ? 1 : 0); h = Mix(h, Q(s.RotDeg * 10));
-                for (int i = 0; i < s.LegCount; i++)
-                {
-                    h = Mix(h, Q(s.LX1[i])); h = Mix(h, Q(s.LY1[i])); h = Mix(h, Q(s.LX2[i])); h = Mix(h, Q(s.LY2[i])); h = Mix(h, (int)s.LKind[i]);
-                }
-                for (int i = 0; i < s.DotCount; i++) { h = Mix(h, Q(s.DX[i])); h = Mix(h, Q(s.DY[i])); h = Mix(h, (int)s.DKind[i]); h = Mix(h, Ref(s.DText[i])); }
-                for (int i = 0; i < s.HintCount; i++) { h = Mix(h, Q(s.HX[i])); h = Mix(h, Q(s.HY[i])); h = Mix(h, Ref(s.HNum[i])); h = Mix(h, s.HTarget[i] ? 1 : 0); }
-                h = Mix(h, s.HasVehicle ? 1 : 0); h = Mix(h, s.HasHeading ? 1 : 0); h = Mix(h, s.CourseVisible ? 1 : 0);
-                h = Mix(h, Q(s.VX)); h = Mix(h, Q(s.VY)); h = Mix(h, Q(s.VAngDeg * 5)); h = Mix(h, Q(s.CourseX)); h = Mix(h, Q(s.CourseY));
-                h = Mix(h, s.HeadingMarkVisible ? Q(s.HeadingMarkDeg * 5) : -1);
-                h = Mix(h, s.TargetMarkVisible ? Q(s.TargetMarkDeg * 5) : -1);
-                h = Mix(h, s.CourseMarkVisible ? Q(s.CourseMarkDeg * 5) : -1);
-                h = Mix(h, Ref(s.ScaleText)); h = Mix(h, Q(s.ScaleLen)); h = Mix(h, Ref(s.SpanText)); h = Mix(h, Ref(s.StatusText)); h = Mix(h, Ref(s.HeadingText));
-                h = Mix(h, s.InfoVisible ? 1 : 0); h = Mix(h, Ref(s.InfoWp)); h = Mix(h, Ref(s.InfoBrg)); h = Mix(h, Ref(s.InfoDist)); h = Mix(h, Ref(s.InfoEta));
-                h = Mix(h, s.Arrival ? Q(s.Pulse * 20) : -1);
-                h = Mix(h, s.ButtonsVisible ? 1 : 0);
-                for (int i = 0; i < s.PredCount; i++) { h = Mix(h, Q(s.PredX[i])); h = Mix(h, Q(s.PredY[i])); }
-                h = Mix(h, s.ReturningHome ? 1 : 0); h = Mix(h, s.Landing ? 1 : 0);
-                h = Mix(h, s.LinkBack ? 1 : 0);
-                return h;
+                h.Add(Q(s.Legs[i].X1)); h.Add(Q(s.Legs[i].Y1)); h.Add(Q(s.Legs[i].X2)); h.Add(Q(s.Legs[i].Y2)); h.Add((int)s.Legs[i].Kind);
             }
+            for (int i = 0; i < s.DotCount; i++) { h.Add(Q(s.Dots[i].X)); h.Add(Q(s.Dots[i].Y)); h.Add((int)s.Dots[i].Kind); h.Add(Ref(s.Dots[i].Text)); }
+            for (int i = 0; i < s.HintCount; i++) { h.Add(Q(s.Hints[i].X)); h.Add(Q(s.Hints[i].Y)); h.Add(Ref(s.Hints[i].Num)); h.Add(s.Hints[i].Target ? 1 : 0); }
+            h.Add(s.HasVehicle ? 1 : 0); h.Add(s.HasHeading ? 1 : 0); h.Add(s.CourseVisible ? 1 : 0);
+            h.Add(Q(s.VX)); h.Add(Q(s.VY)); h.Add(Q(s.VAngDeg * 5)); h.Add(Q(s.CourseX)); h.Add(Q(s.CourseY));
+            h.Add(s.HeadingMarkVisible ? Q(s.HeadingMarkDeg * 5) : -1);
+            h.Add(s.TargetMarkVisible ? Q(s.TargetMarkDeg * 5) : -1);
+            h.Add(s.CourseMarkVisible ? Q(s.CourseMarkDeg * 5) : -1);
+            h.Add(Ref(s.ScaleText)); h.Add(Q(s.ScaleLen)); h.Add(Ref(s.SpanText)); h.Add(Ref(s.StatusText)); h.Add(Ref(s.HeadingText));
+            h.Add(s.InfoVisible ? 1 : 0); h.Add(Ref(s.InfoWp)); h.Add(Ref(s.InfoBrg)); h.Add(Ref(s.InfoDist)); h.Add(Ref(s.InfoEta));
+            h.Add(s.Arrival ? Q(s.Pulse * 20) : -1);
+            h.Add(s.ButtonsVisible ? 1 : 0);
+            for (int i = 0; i < s.PredCount; i++) { h.Add(Q(s.PredX[i])); h.Add(Q(s.PredY[i])); }
+            h.Add(s.ReturningHome ? 1 : 0); h.Add(s.Landing ? 1 : 0);
+            h.Add(s.LinkBack ? 1 : 0);
+            return h.Value;
         }
 
-        static long Mix(long h, int v) { unchecked { return (h ^ v) * 1099511628211L; } }
         static int Q(float v) { if (float.IsNaN(v) || float.IsInfinity(v)) return int.MinValue; double q = Math.Round(v * 2.0); return q > int.MaxValue ? int.MaxValue : q < -int.MaxValue ? -int.MaxValue : (int)q; }
         static int Ref(string s) { return s == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(s); }
     }
