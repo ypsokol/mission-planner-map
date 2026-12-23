@@ -17,6 +17,8 @@ namespace MissionMap.Core
         public float X, Y;
         public DotKind Kind;
         public string Text;
+        /// <summary>Size factor (Disc view: dots further away are drawn smaller). 1 elsewhere.</summary>
+        public float Sc;
     }
 
     /// <summary>Edge hint for a waypoint that is off screen: pointer tip, angle and the number badge.</summary>
@@ -57,6 +59,8 @@ namespace MissionMap.Core
 
         // ring
         public float Cx, Cy, R;
+        /// <summary>Disc view: vertical radius of the ground ellipse (R is the horizontal one).</summary>
+        public float Ry;
         public bool HeadingMarkVisible, TargetMarkVisible, CourseMarkVisible;
         public float HeadingMarkDeg, TargetMarkDeg, CourseMarkDeg; // screen angles, clockwise from up
 
@@ -95,6 +99,8 @@ namespace MissionMap.Core
         public bool InfoVisible;
         public string InfoWp, InfoBrg, InfoDist, InfoEta;
         public bool Arrival;
+        /// <summary>Disc view: the target ring pulses slowly while flying (motion on).</summary>
+        public bool PulseOn;
         /// <summary>0..1 pulse phase while arriving.</summary>
         public float Pulse;
 
@@ -110,6 +116,24 @@ namespace MissionMap.Core
 
         /// <summary>Packets came back a moment ago (green "LINK BACK").</summary>
         public bool LinkBack;
+
+        // Disc view: heading tape and its marks (degrees; Rel = relative to the heading, -180..180)
+        public bool TapeOn;
+        public float TapeHdg;
+        public bool TapeCourseOn, TapeTargetOn;
+        public float TapeCourseRel, TapeCourseDeg, TapeTargetRel, TapeTargetDeg;
+
+        // Disc view: corridor around the active leg. Corners: start-left, start-right, end-right, end-left.
+        public bool CorrOn, CorrOff;
+        public readonly float[] CorrX = new float[4], CorrY = new float[4];
+        public int CorrBarCount;
+        public readonly float[] CorrBarX1 = new float[Layout.CorridorBarMax], CorrBarY1 = new float[Layout.CorridorBarMax];
+        public readonly float[] CorrBarX2 = new float[Layout.CorridorBarMax], CorrBarY2 = new float[Layout.CorridorBarMax];
+        /// <summary>Bar strength 0..255 (fades in at the start and out at the target).</summary>
+        public readonly byte[] CorrBarA = new byte[Layout.CorridorBarMax];
+        /// <summary>"OFF TRACK 15 m" while outside the corridor, else null.</summary>
+        public string OffText;
+        public bool Motion;
 
         public long Hash;
 

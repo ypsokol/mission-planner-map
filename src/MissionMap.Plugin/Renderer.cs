@@ -22,7 +22,7 @@ namespace MissionMap.Plugin
         Theme _t = Theme.DaylightDarkNav();
         RenderKit _kit;
         const string TxtLinkWeak = "LINK WEAK", TxtNoLink = "NO LINK", TxtLinkBack = "LINK BACK";
-        readonly StringFormat _sfCenter, _sfLeft, _sfTopLeft, _sfBottomLeft, _sfBottomRight;
+        readonly StringFormat _sfCenter, _sfLeft, _sfTopLeft, _sfBottomLeft, _sfBottomRight, _sfRight;
         readonly PointF[] _tri = new PointF[3];
         readonly PointF[] _quad = new PointF[4];
         GraphicsPath _ringClip;
@@ -46,7 +46,8 @@ namespace MissionMap.Plugin
             _sfTopLeft = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Near };
             _sfBottomLeft = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Far };
             _sfBottomRight = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Far };
-            foreach (var sf in new[] { _sfCenter, _sfLeft, _sfTopLeft, _sfBottomLeft, _sfBottomRight })
+            _sfRight = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center };
+            foreach (var sf in new[] { _sfCenter, _sfLeft, _sfTopLeft, _sfBottomLeft, _sfBottomRight, _sfRight })
                 sf.FormatFlags |= StringFormatFlags.NoWrap | StringFormatFlags.NoClip;
         }
 
@@ -67,11 +68,20 @@ namespace MissionMap.Plugin
 
         public void Draw(Graphics g, Scene s)
         {
+            var baseTheme = _t;
+            if (s.Mode == ViewMode.Disc) _t = DiscThemeOf(baseTheme); // the disc look is a derived theme, so no window code has to know
+            try { DrawCore(g, s); }
+            finally { _t = baseTheme; }
+        }
+
+        void DrawCore(Graphics g, Scene s)
+        {
             EnsureScale(s.K);
             FramesDrawn++;
             SetQuality(g);
             if (s.W < 40 || s.H < 40) { g.Clear(_t.Bg); DrawButtons(g, s); return; }
 
+            if (s.Mode == ViewMode.Disc) { DrawDisc(g, s); return; }
             bool ring = s.Mode == ViewMode.Ring;
             if (ring)
             {
@@ -189,9 +199,11 @@ namespace MissionMap.Plugin
         public void Dispose()
         {
             if (_kit != null) { _kit.Dispose(); _kit = null; }
-            _sfCenter.Dispose(); _sfLeft.Dispose(); _sfTopLeft.Dispose(); _sfBottomLeft.Dispose(); _sfBottomRight.Dispose();
+            _sfCenter.Dispose(); _sfLeft.Dispose(); _sfTopLeft.Dispose(); _sfBottomLeft.Dispose(); _sfBottomRight.Dispose(); _sfRight.Dispose();
             if (_ringClip != null) { _ringClip.Dispose(); _ringClip = null; }
+            if (_discClip != null) { _discClip.Dispose(); _discClip = null; }
             if (_static != null) { _static.Dispose(); _static = null; }
+            if (_discStatic != null) { _discStatic.Dispose(); _discStatic = null; }
         }
     }
 }

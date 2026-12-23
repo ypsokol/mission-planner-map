@@ -163,7 +163,7 @@ namespace MissionMap.Plugin.Tests
                 U.Save(w, c.Name);
                 using (var b = U.Snap(w))
                 {
-                    Assert.AreEqual(c.W, b.Width, c.Name);
+                    Assert.AreEqual(w.ClientSize.Width, b.Width, c.Name); // Windows limits a window to the size of the screen
                     if (!c.Name.Contains("lost") && !c.Name.Contains("land")) Assert.IsTrue(U.CountColor(b, Cyan, 30) > 20, c.Name + ": active leg/target drawn in blue");
                     if (c.Name.Contains("overlay")) Assert.IsTrue(U.CountColor(b, Theme.OverlayKey, 0) > b.Width * b.Height / 2, c.Name + ": mostly transparent");
                 }
@@ -539,6 +539,250 @@ namespace MissionMap.Plugin.Tests
         }
     }
 
+    /// <summary>Count-based guards for what keeps CPU low: repaint only when the picture changes, and an opaque back buffer.</summary>
+    [TestFixture]
+    public class FrameCostTests
+    {
+        static Func<double, VehicleSample> Still(bool armed, double gs)
+        {
+            return t => { var v = U.Flying(1066, 330, 354, 356, gs, 5)(t); v.Armed = armed; return v; };
+        }
+
+        static Func<double, VehicleSample> Cruising()
+        {
+            return t => U.Flying(1066 + 0.3 * t, 330 + 14.5 * t * 0.1, 354 + 15 * Math.Sin(t * 0.5), 356, 14.5, 5)(t);
+        }
+
+        /// <summary>Repaints in 5 s at 10 Hz after the ETA countdown has settled.</summary>
+        static int Repaints(ViewSettings vs, Func<double, VehicleSample> src, string what)
+        {
+            vs.AutoZoom = false;
+            var w = U.Make(vs, 600, 540, 1f, src);
+            for (int i = 0; i < 150; i++) w.Step(2 + i * 0.1);
+            int r0 = w.Renders;
+            for (int i = 0; i < 50; i++) w.Step(17 + i * 0.1);
+            int n = w.Renders - r0;
+            Console.WriteLine("    " + what + ": " + n + " repaints in 5 s");
+            U.Close(w);
+            return n;
+        }
+
+        [Test]
+        public void RepaintsFollowTheState()
+        {
+            foreach (var mode in new[] { ViewMode.Disc, ViewMode.Ring })
+            {
+                string m = mode.ToString();
+                Assert.IsTrue(Repaints(new ViewSettings { Mode = mode }, Still(false, 0), m + " disarmed on the ground") <= 1, m + ": disarmed does not repaint");
+                Assert.IsTrue(Repaints(new ViewSettings { Mode = mode, Motion = false }, Still(true, 0.2), m + " armed hovering, motion off") <= 1, m + ": hovering without motion does not repaint");
+                int cruise = Repaints(new ViewSettings { Mode = mode }, Cruising(), m + " cruising");
+                Assert.IsTrue(cruise >= 40 && cruise <= 51, m + ": cruising repaints about 10 times a second: " + cruise);
+            }
+            // what the idle target pulse costs: one repaint per tick, never more
+            int hover = Repaints(new ViewSettings { Mode = ViewMode.Disc, Motion = true }, Still(true, 0.2), "Disc armed hovering, motion on");
+            Assert.IsTrue(hover >= 1 && hover <= 51, "pulse repaints at most at the 10 Hz timer: " + hover);
+        }
+
+        [Test]
+        public void DiscBackgroundIsRebuiltOnlyWhileTheDroneEases()
+        {
+            // forward until t = 30 s, then backwards (the drone moves up in the ellipse and settles)
+            Func<double, VehicleSample> src = t => t < 30 ? U.Flying(1066, 330, 354, 356, 14.5, 5)(t) : U.Flying(1066, 330, 174, 354, 8, 5)(t);
+            var w = U.Make(new ViewSettings { Mode = ViewMode.Disc, AutoZoom = false }, 600, 540, 1f, src);
+            double now = 2;
+            Action<double> run = secs => { for (int i = 0, n = (int)Math.Round(secs * 10); i < n; i++) { w.Step(now); now += 0.1; } };
+            run(15);
+            int b0 = w.DiscStaticBuilds;
+            run(5); // t 17..22, still flying forward
+            Assert.AreEqual(b0, w.DiscStaticBuilds, "steady cruise: the cached background is reused");
+            run(8); // up to the flip at t = 30
+            int b1 = w.DiscStaticBuilds;
+            run(10); // 10 s after the flip
+            int b2 = w.DiscStaticBuilds;
+            Console.WriteLine("    background rebuilds in the 10 s after a flip to backwards: " + (b2 - b1));
+            Assert.IsTrue(b2 - b1 >= 1 && b2 - b1 <= 45, "rebuilt while the drone eases (about 4 s at 10 Hz), not for the whole 10 s: " + (b2 - b1));
+            run(5);
+            Assert.AreEqual(b2, w.DiscStaticBuilds, "settled: no more rebuilds");
+            U.Close(w);
+        }
+
+        [Test]
+        public void PixelsStayOpaque()
+        {
+            // the back buffer is PArgb: a pixel with alpha below 255 would reach the screen darker (and next to the colour key over video)
+            var sources = new[] { U.Flying(1043, 543, 351, 351, 12.4, 5), U.Flying(1066, 330, 354, 356, 14.5, 5, true) }; // arriving (pulse); link goes stale then lost
+            foreach (var mode in new[] { ViewMode.Ring, ViewMode.Focus, ViewMode.Disc })
+                foreach (var bg in new[] { BackgroundMode.Solid, BackgroundMode.Transparent, BackgroundMode.RingOnly })
+                    foreach (var src in sources)
+                    {
+                        var w = U.Make(new ViewSettings { Mode = mode, Background = bg, ZoomIndex = 3, AutoZoom = false }, 480, 440, 1f, src);
+                        for (int i = 0; i < 90; i++) w.Step(2 + i * 0.1);
+                        using (var b = U.Snap(w))
+                        {
+                            int clear = 0;
+                            foreach (int p in U.Pixels(b)) if ((p >> 24 & 0xFF) != 255) clear++;
+                            Assert.AreEqual(0, clear, mode + " " + bg + ": pixels with alpha below 255");
+                        }
+                        U.Close(w);
+                    }
+        }
+    }
+
+    [TestFixture]
+    public class DiscUiTests
+    {
+        static readonly Color Blue = Color.FromArgb(61, 149, 255);     // disc theme: target / corridor
+        static readonly Color Amber = Color.FromArgb(255, 174, 43);    // off track
+        static readonly Color Yellow = Color.FromArgb(255, 201, 51);   // waypoints
+        static readonly Color Magenta = Color.FromArgb(255, 79, 210);  // course
+
+        static ViewSettings Vs() { return new ViewSettings { Mode = ViewMode.Disc, AutoZoom = false }; }
+
+        [Test]
+        public void StatesRenderWithTheirColours()
+        {
+            // leg WP4 (1080,210) -> WP5 (1040,560); at N=330 the leg is at E=1066
+            var cases = new[]
+            {
+                new { Name = "30-disc-cruise", W = 940, H = 700, Src = U.Flying(1066, 330, 354, 356, 14.5, 5), Amber = false },
+                new { Name = "31-disc-off-track", W = 940, H = 700, Src = U.Flying(1081, 330, 354, 351, 14.5, 5), Amber = true },
+                new { Name = "32-disc-small", W = 300, H = 300, Src = U.Flying(1066, 330, 354, 356, 14.5, 5), Amber = false },
+                new { Name = "33-disc-1080", W = 1920, H = 1080, Src = U.Flying(1066, 330, 354, 356, 14.5, 5), Amber = false },
+            };
+            foreach (var c in cases)
+            {
+                var w = U.Make(Vs(), c.W, c.H, c.W > 1000 ? 1.5f : 1f, c.Src);
+                for (int i = 0; i < 15; i++) w.Step(2 + i * 0.1);
+                U.Save(w, c.Name);
+                using (var b = U.Snap(w))
+                {
+                    Assert.IsTrue(U.CountColor(b, Blue, 20) > 30, c.Name + ": corridor / target blue");
+                    Assert.IsTrue(U.CountColor(b, Yellow, 20) > 30, c.Name + ": yellow waypoints");
+                    Assert.IsTrue(U.CountColor(b, Magenta, 25) > 10, c.Name + ": predicted path");
+                    if (c.Amber) Assert.IsTrue(U.CountColor(b, Amber, 20) > 60, c.Name + ": amber corridor edges when off track");
+                    else Assert.IsTrue(U.CountColor(b, Amber, 20) < 20, c.Name + ": no amber on track");
+                }
+                Assert.AreEqual(c.Amber, w.CurrentScene.CorrOff, c.Name);
+                U.Close(w);
+            }
+        }
+
+        [Test]
+        public void RtlLandAndLinkLost()
+        {
+            Func<Func<double, VehicleSample>, string, Func<double, VehicleSample>> mode = (src, md) => t => { var v = src(t); v.Mode = md; return v; };
+            var w = U.Make(Vs(), 700, 600, 1f, mode(U.Flying(560, 380, 285, 288, 15, 5), "RTL"));
+            for (int i = 0; i < 10; i++) w.Step(2 + i * 0.1);
+            Assert.IsTrue(w.CurrentScene.ReturningHome && w.CurrentScene.CorrOn);
+            U.Save(w, "34-disc-rtl");
+            U.Close(w);
+            w = U.Make(Vs(), 700, 600, 1f, U.Flying(1066, 330, 354, 356, 14.5, 5, true));
+            for (int i = 0; i < 70; i++) w.Step(1.2 + i * 0.1);
+            Assert.AreEqual(MissionMap.Core.LinkState.Lost, w.CurrentScene.Link);
+            Assert.IsTrue(w.CurrentScene.Greyed);
+            U.Save(w, "35-disc-link-lost");
+            using (var b = U.Snap(w))
+            {
+                Assert.IsTrue(U.CountColor(b, Magenta, 25) < 10, "no predicted path with the link lost");
+                Assert.IsTrue(U.CountColor(b, Blue, 20) < 40, "corridor and target grey with the link lost");
+            }
+            U.Close(w);
+        }
+
+        [Test]
+        public void PartialRepaintEqualsFullRepaint()
+        {
+            var w = U.Make(Vs(), 500, 460, 1f, U.Default());
+            var r = new Random(11);
+            for (int round = 0; round < 3; round++)
+            {
+                w.Step(5 + round * 0.37);
+                using (var full = new Bitmap(500, 460, PixelFormat.Format32bppRgb))
+                using (var part = new Bitmap(500, 460, PixelFormat.Format32bppRgb))
+                {
+                    using (var g = Graphics.FromImage(full)) w.PaintRegion(g, new Rectangle(0, 0, 500, 460));
+                    using (var g = Graphics.FromImage(part))
+                    {
+                        g.Clear(Color.Red);
+                        for (int i = 0; i < 40; i++) w.PaintRegion(g, new Rectangle(r.Next(-50, 500), r.Next(-50, 460), r.Next(1, 200), r.Next(1, 200)));
+                        for (int y = 0; y < 460; y += 115) for (int x = 0; x < 500; x += 125) w.PaintRegion(g, new Rectangle(x, y, 125, 115));
+                    }
+                    Assert.AreEqual(0, U.Diff(full, part), "partial repaint differs");
+                }
+            }
+            U.Close(w);
+        }
+
+        [Test]
+        public void OverlayKeepsHardEdges()
+        {
+            var vs = Vs(); vs.Overlay = true;
+            var w = U.Make(vs, 940, 700, 1f, U.Flying(1066, 330, 354, 356, 14.5, 5));
+            for (int i = 0; i < 10; i++) w.Step(2 + i * 0.1);
+            U.Save(w, "36-disc-overlay");
+            using (var b = U.Snap(w)) Assert.IsTrue(U.CountColor(b, Theme.OverlayKey, 0) > 940 * 700 / 2, "mostly see-through");
+            int edge = EdgeColours(w);
+            Console.WriteLine("    disc overlay: " + edge + " different colours touch the see-through area");
+            Assert.IsTrue(edge <= 24, "no blended edge pixels against the transparent colour");
+            w.SetBackground(BackgroundMode.RingOnly);
+            w.Step(3);
+            Assert.IsTrue(EdgeColours(w) <= 24, "ring-only variant");
+            U.Close(w);
+        }
+
+        static int EdgeColours(MapWindow w)
+        {
+            using (var b = U.Snap(w))
+            {
+                var px = U.Pixels(b);
+                int W = b.Width, H = b.Height, key = Theme.OverlayKey.ToArgb() & 0xFFFFFF;
+                var set = new System.Collections.Generic.HashSet<int>();
+                for (int y = 1; y < H - 1; y++)
+                    for (int x = 1; x < W - 1; x++)
+                    {
+                        int c = px[y * W + x] & 0xFFFFFF;
+                        if (c == key) continue;
+                        if ((px[y * W + x - 1] & 0xFFFFFF) == key || (px[y * W + x + 1] & 0xFFFFFF) == key ||
+                            (px[(y - 1) * W + x] & 0xFFFFFF) == key || (px[(y + 1) * W + x] & 0xFFFFFF) == key) set.Add(c);
+                    }
+                return set.Count;
+            }
+        }
+
+        [Test]
+        public void MotionRedrawsAtTenHertzAndStopsWhenOff()
+        {
+            var vs = Vs();
+            vs.InfoLine = false; // the ETA text ticks on its own; this test is about the disc
+            var w = U.Make(vs, 600, 540, 1f, U.Default());
+            for (int i = 0; i < 100; i++) w.Step(2 + i * 0.1);
+            int r0 = w.Renders;
+            for (int i = 0; i < 50; i++) w.Step(12 + i * 0.1); // 5 s
+            int per5s = w.Renders - r0;
+            Console.WriteLine("    disc with motion: " + per5s + " renders in 5 s");
+            Assert.IsTrue(per5s > 20 && per5s <= 51, "animates, never faster than the 10 Hz timer: " + per5s);
+            vs.Motion = false;
+            for (int i = 0; i < 200; i++) w.Step(20 + i * 0.1); // let the ETA countdown settle, as in the Ring test
+            int r1 = w.Renders;
+            for (int i = 0; i < 50; i++) w.Step(45 + i * 0.1);
+            Assert.AreEqual(r1, w.Renders, "motion off: steady state does not redraw");
+            U.Close(w);
+        }
+
+        [Test]
+        public void SwitchingViewsBackAndForthIsClean()
+        {
+            var vs = new ViewSettings();
+            var w = U.Make(vs, 440, 440, 1f, U.Default());
+            using (var first = U.Snap(w))
+            {
+                vs.Mode = ViewMode.Disc; w.Step(2); vs.Mode = ViewMode.Focus; w.Step(2.1); vs.Mode = ViewMode.Disc; w.Step(2.2); vs.Mode = ViewMode.Ring; w.Step(2.3);
+                using (var again = U.Snap(w)) Assert.AreEqual(0, U.Diff(first, again), "Ring looks the same after visiting Disc");
+            }
+            U.Close(w);
+        }
+    }
+
     [TestFixture]
     public class AutoZoomUiTests
     {
@@ -665,6 +909,8 @@ namespace MissionMap.Plugin.Tests
             Assert.AreEqual(3, l.ZoomIndex);
             File.WriteAllText(SettingsStore.FilePath, "\0\0garbage\n=\nzoom=-7");
             Assert.AreEqual(0, SettingsStore.Load().ZoomIndex);
+            File.Delete(SettingsStore.FilePath);
+            Assert.AreEqual(ViewMode.Disc, SettingsStore.Load().Mode, "a fresh install opens the tilted disc");
         }
 
         [Test]

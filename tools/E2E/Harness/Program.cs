@@ -28,7 +28,7 @@ namespace MissionMap.E2E
                 if (args.Length < 3) { Console.WriteLine("usage: e2e stubDir pluginDll [pluginDll2] | bench stubDir pluginDll|none seconds"); return 2; }
                 _mp = Assembly.LoadFrom(Path.Combine(Path.GetFullPath(args[1]), "MissionPlanner.dll"));
                 AppDomain.CurrentDomain.AssemblyResolve += (s, e) => new AssemblyName(e.Name).Name == "MissionPlanner" ? _mp : null;
-                if (args[0] == "bench") return Bench(args[2], double.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture));
+                if (args[0] == "bench") return Bench(args[2], double.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture), args.Length > 4 ? args[4] : null, args.Length > 5 ? args[5] : null);
                 return E2E(args.Skip(2).ToArray());
             }
             catch (Exception ex)
@@ -139,7 +139,10 @@ namespace MissionMap.E2E
             l.MenuText = (string)Get(l.Edition, "MenuText");
             l.Title = (string)Get(l.Edition, "Title");
             l.Folder = (string)Get(l.Edition, "Folder");
-            SetStatic(l.Log, "FolderOverride", Path.Combine(Path.GetTempPath(), "mm-e2e-" + Process.GetCurrentProcess().Id, l.Folder));
+            string folder = Path.Combine(Path.GetTempPath(), "mm-e2e-" + Process.GetCurrentProcess().Id, l.Folder);
+            // process ids are reused: settings left by an earlier run (visible=1) would open the window on load and the menu click would close it
+            if (Directory.Exists(folder)) { Console.WriteLine("  (removed stale settings folder of an earlier run: " + folder + ")"); Directory.Delete(folder, true); }
+            SetStatic(l.Log, "FolderOverride", folder);
             return l;
         }
 
@@ -209,7 +212,9 @@ namespace MissionMap.E2E
                 int step = (int)Get(scene, "PredStepSec"), ticks = (int)Get(scene, "PredCount");
                 float R = (float)Get(scene, "R");
                 double mpp = (double)Get(scene, "SpanM") / (2 * R); // auto zoom may be active near the waypoint
-                double tickM = ticks > 0 ? Math.Sqrt((px[0] - vx) * (px[0] - vx) + (py[0] - vy) * (py[0] - vy)) * mpp : -1;
+                float ry = 0; try { ry = (float)Get(scene, "Ry"); } catch (MissingMemberException) { } // Disc view squashes the vertical axis; Ring and older builds have none
+                double ky = ry > 0 ? ry / R : 1.0, dyy = (py[0] - vy) / ky;
+                double tickM = ticks > 0 ? Math.Sqrt((px[0] - vx) * (px[0] - vx) + dyy * dyy) * mpp : -1;
                 Check(ticks > 0 && Math.Abs(tickM - 12.4 * step) < 3, "ground speed converted to m/s (" + step + " s tick at " + tickM.ToString("0") + " m)");
                 Check(Math.Abs((float)Get(scene, "RotDeg") + 352) < 1.5, "track-up rotation from yaw");
             }
@@ -230,6 +235,26 @@ namespace MissionMap.E2E
                 Call(win, "ToggleFullScreen");
                 Pump(0.3, true);
                 Check(win.Bounds == before, l.Title + ": leaving full screen restores the window");
+            }
+
+            // every design through the real menu; each DLL then flies the rest of the test in another design
+            var designs = new[] { "Blob", "Blob Pro", "Toy", "Zero", "Original (disc, ring, focus)" };
+            var kept = new[] { "Blob Pro", "Toy" };
+            var saved = new[] { "design=blobpro", "design=toy" };
+            for (int n = 0; n < loaded.Count; n++)
+            {
+                var l = loaded[n];
+                var win = (Form)Get(l.Plugin, "Window");
+                var items = ((ContextMenuStrip)Get(win, "PopupMenu")).Items.OfType<ToolStripMenuItem>().ToList();
+                foreach (var d in designs.Concat(new[] { kept[n % 2] }))
+                {
+                    int renders = (int)Get(win, "Renders"), paints = (int)Get(win, "Paints");
+                    items.Single(i => i.Text == d).PerformClick();
+                    Pump(0.4, true);
+                    var view = Get(win, "CurrentDesign");
+                    Check((view == null) == d.StartsWith("Original") && (view == null || view.GetType().Name == d.Split(' ')[0] + "Design") && (int)Get(win, "Renders") > renders + 1 && (int)Get(win, "Paints") > paints,
+                        l.Title + ": design " + d + " chosen in the menu, drawn on the screen");
+                }
             }
 
             // flight mode and home: RTL retargets the pilot screen to home
@@ -284,6 +309,8 @@ namespace MissionMap.E2E
                 Check(faults == 0, l.Title + ": no faults logged (" + faults + ")");
                 var settings = Path.Combine((string)Get(l.Log, "Folder"), "settings.ini");
                 Check(File.Exists(settings) && File.ReadAllText(settings).Contains("visible=1"), l.Title + ": settings saved to its own file, reopens next start");
+                Check(File.ReadAllText(settings).Contains(saved[loaded.IndexOf(l) % 2]), l.Title + ": " + saved[loaded.IndexOf(l) % 2] + " saved");
+                Check((int)Get(win, "TickFaults") + (int)Get(win, "PaintFaults") + (int)Get(win, "InputFaults") == 0, l.Title + ": no tick, paint or input faults");
             }
             var illegal = Stub("WriteGuard").GetField("IllegalWrites").GetValue(null);
             Check((int)illegal == 0, "no writes to Mission Planner state (" + illegal + ")");
@@ -294,7 +321,8 @@ namespace MissionMap.E2E
 
         // ------------------------------------------------------------ bench
 
-        static int Bench(string plugin, double seconds)
+        /// <summary>size "WxH" and mode (disc|ring|focus) are written to the plugin's settings file before it starts; null = defaults (420x420).</summary>
+        static int Bench(string plugin, double seconds, string size = null, string mode = null)
         {
             var mainV2 = Stub("MainV2");
             var main = (Form)Activator.CreateInstance(mainV2);
@@ -305,6 +333,15 @@ namespace MissionMap.E2E
             if (plugin != "none")
             {
                 l = LoadPlugin(plugin, main);
+                if (size != null || mode != null)
+                {
+                    string ini = "x=10\ny=10\n";
+                    if (size != null) ini += "width=" + size.Split('x')[0] + "\nheight=" + size.Split('x')[1] + "\n";
+                    if (mode != null) ini += "mode=" + mode + "\n";
+                    var dir = (string)Get(l.Log, "Folder");
+                    Directory.CreateDirectory(dir);
+                    File.WriteAllText(Path.Combine(dir, "settings.ini"), ini);
+                }
                 Call(l.Plugin, "Init");
                 Call(l.Plugin, "Loaded");
                 // 1.0.x adds to the top menu, 1.1+ to the map right-click menu
@@ -323,12 +360,12 @@ namespace MissionMap.E2E
             Pump(seconds, true, turn);
             proc.Refresh();
             double cpu = (proc.TotalProcessorTime - cpu0).TotalSeconds / sw.Elapsed.TotalSeconds * 100.0;
-            int renders = 0;
-            if (l != null) renders = (int)Get(Get(l.Plugin, "Window"), "Renders");
+            int renders = 0, paints = 0;
+            if (l != null) { renders = (int)Get(Get(l.Plugin, "Window"), "Renders"); paints = (int)Get(Get(l.Plugin, "Window"), "Paints"); }
             Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "BENCH plugin={0} seconds={1:0.0} cpu_pct_of_core={2:0.00} gc0={3} gc1={4} gc2={5} renders={6}",
+                "BENCH plugin={0} seconds={1:0.0} cpu_pct_of_core={2:0.00} gc0={3} gc1={4} gc2={5} renders={6} paints={7}",
                 plugin == "none" ? "none" : Path.GetFileName(plugin), sw.Elapsed.TotalSeconds, cpu,
-                GC.CollectionCount(0) - g0, GC.CollectionCount(1) - g1, GC.CollectionCount(2) - g2, renders));
+                GC.CollectionCount(0) - g0, GC.CollectionCount(1) - g1, GC.CollectionCount(2) - g2, renders, paints));
             if (l != null) Call(l.Plugin, "Exit");
             return 0;
         }

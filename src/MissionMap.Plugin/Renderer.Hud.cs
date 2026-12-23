@@ -13,12 +13,13 @@ namespace MissionMap.Plugin
         void DrawInfoLine(Graphics g, Scene s)
         {
             if (!s.InfoVisible) return;
-            float k = s.K, gap = Layout.InfoSegmentGap * k, y = Layout.InfoLineY * k;
+            bool disc = s.Mode == ViewMode.Disc;
+            float k = s.K, gap = Layout.InfoSegmentGap * k, y = (disc ? 24f : Layout.InfoLineY) * k;
             float w1 = Width(g, s.InfoWp, _kit.FInfo), w2 = Width(g, s.InfoBrg, _kit.FInfo);
             float w3 = Width(g, s.InfoDist, _kit.FInfo), w4 = Width(g, s.InfoEta, _kit.FInfoReg);
             float total = w1 + w2 + w3 + w4 + 3 * gap;
             float x = s.W / 2f - total / 2;
-            Pill(g, _kit.BPill, x - Layout.InfoPillPadX * k, y - Layout.InfoPillHalfHeight * k, total + 2 * Layout.InfoPillPadX * k, 2 * Layout.InfoPillHalfHeight * k);
+            if (!disc || _t.IsOverlay) Pill(g, _kit.BPill, x - Layout.InfoPillPadX * k, y - Layout.InfoPillHalfHeight * k, total + 2 * Layout.InfoPillPadX * k, 2 * Layout.InfoPillHalfHeight * k);
             Brush main = s.Greyed ? _kit.BDone : _kit.BText, acc = s.Greyed ? _kit.BActiveDim : _kit.BActive;
             Txt(g, s.InfoWp, _kit.FInfo, main, x, y, _sfLeft); x += w1 + gap;
             Txt(g, s.InfoBrg, _kit.FInfo, acc, x, y, _sfLeft); x += w2 + gap;
@@ -36,7 +37,12 @@ namespace MissionMap.Plugin
 
         void StatusPill(Graphics g, Scene s, Brush dot, string word)
         {
-            float k = s.K, cx = s.W / 2f, y = (s.InfoVisible ? Layout.LinkPillYBelowInfo : Layout.LinkPillY) * k;
+            StatusPillAt(g, s, dot, word, s.W / 2f, (s.InfoVisible ? Layout.LinkPillYBelowInfo : Layout.LinkPillY) * s.K);
+        }
+
+        void StatusPillAt(Graphics g, Scene s, Brush dot, string word, float cx, float y)
+        {
+            float k = s.K;
             float tw = 18 * k + Width(g, word, _kit.FChip);
             Pill(g, _kit.BPill, cx - tw / 2 - 14 * k, y - 14 * k, tw + 28 * k, 28 * k);
             float x = cx - tw / 2;
@@ -62,6 +68,7 @@ namespace MissionMap.Plugin
         void DrawHeadingBox(Graphics g, Scene s)
         {
             if (!_t.HeadingBox || s.HeadingText == null) return;
+            if (s.Mode == ViewMode.Disc) return; // the heading tape shows it
             if (s.Mode == ViewMode.Ring && s.R < 160 * s.K) return; // small window: the rim marks are enough
             float k = s.K;
             float x = s.Mode == ViewMode.Ring ? s.Cx : s.W / 2f;
@@ -81,7 +88,7 @@ namespace MissionMap.Plugin
             }
             if (s.SpanText != null)
             {
-                if (s.Mode == ViewMode.Ring) PlateTxt(g, s.SpanText, _kit.FSmall, _kit.BTextDim, 8 * k, s.H - 6 * k, _sfBottomLeft);
+                if (s.Mode != ViewMode.Focus) PlateTxt(g, s.SpanText, _kit.FSmall, _kit.BTextDim, 8 * k, s.H - 6 * k, _sfBottomLeft);
                 else PlateTxt(g, s.SpanText, _kit.FSmall, _kit.BTextDim, s.W - 8 * k, s.H - 6 * k, _sfBottomRight);
             }
             // LOST / STALE are shown by the link pill (DrawLink), not here

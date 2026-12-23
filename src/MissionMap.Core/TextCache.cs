@@ -72,6 +72,15 @@ namespace MissionMap.Core
             return _clock[s];
         }
 
+        static readonly string[] _off = new string[10000];
+        /// <summary>"OFF TRACK 15 m"</summary>
+        public static string OffTrack(double m)
+        {
+            if (!Geo.IsFinite(m) || m < 0 || m >= 9999.5) return "OFF TRACK far";
+            int i = (int)Math.Round(m);
+            return _off[i] ?? (_off[i] = "OFF TRACK " + Distance(i));
+        }
+
         /// <summary>"WP 5"</summary>
         public static string Wp(int seq)
         {

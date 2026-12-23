@@ -9,7 +9,8 @@ namespace MissionMap.Plugin
     internal sealed partial class MapWindow
     {
         readonly ContextMenuStrip _menu;
-        ToolStripMenuItem _miRing, _miFocus, _miTrack, _miNorth, _miLock, _miTop, _miInfo, _miFull, _miAuto, _miBgSolid, _miBgTransparent, _miBgRing;
+        ToolStripMenuItem _miDisc, _miMotion, _miRing, _miFocus, _miTrack, _miNorth, _miLock, _miTop, _miInfo, _miFull, _miAuto, _miBgSolid, _miBgTransparent, _miBgRing;
+        readonly ToolStripMenuItem[] _miDesign = new ToolStripMenuItem[5]; // index = MapDesign
         readonly ToolStripMenuItem[] _miHints = new ToolStripMenuItem[4];
 
         // ---------------------------------------------------------------- menu
@@ -17,7 +18,15 @@ namespace MissionMap.Plugin
         ContextMenuStrip BuildMenu()
         {
             var m = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true };
+            m.Items.Add(Header("DESIGN"));
+            AddDesign(m, MapDesign.Original, "Original (disc, ring, focus)");
+            AddDesign(m, MapDesign.Blob, "Blob");
+            AddDesign(m, MapDesign.BlobPro, "Blob Pro");
+            AddDesign(m, MapDesign.Toy, "Toy");
+            AddDesign(m, MapDesign.Zero, "Zero");
+            m.Items.Add(new ToolStripSeparator());
             m.Items.Add(Header("VIEW"));
+            _miDisc = Item(m, "Tilted disc (tape, corridor)", OnMenuDisc);
             _miRing = Item(m, "Compass ring", OnMenuRing);
             _miFocus = Item(m, "Focus (next legs)", OnMenuFocus);
             m.Items.Add(new ToolStripSeparator());
@@ -37,6 +46,7 @@ namespace MissionMap.Plugin
             m.Items.Add(new ToolStripSeparator());
             _miInfo = Item(m, "Info line (WP, bearing, distance, ETA)", OnMenuInfo);
             _miAuto = Item(m, "Auto zoom near waypoint", OnMenuAuto);
+            _miMotion = Item(m, "Motion (flowing corridor, pulse)", OnMenuMotion);
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add(Header("BACKGROUND"));
             _miBgSolid = Item(m, "Solid", OnMenuBgSolid);
@@ -51,6 +61,11 @@ namespace MissionMap.Plugin
             Item(m, "Close", OnMenuClose);
             m.Opening += OnMenuOpening;
             return m;
+        }
+
+        void AddDesign(ContextMenuStrip m, MapDesign d, string text)
+        {
+            _miDesign[(int)d] = Item(m, text, (s, e) => Guarded(() => SetDesign(d), "menu-design"));
         }
 
         static ToolStripLabel Header(string text)
@@ -84,6 +99,11 @@ namespace MissionMap.Plugin
 
         internal void SyncMenu()
         {
+            for (int i = 0; i < _miDesign.Length; i++) _miDesign[i].Checked = i == (int)_settings.Design;
+            // these belong to the Original views only
+            _miDisc.Enabled = _miRing.Enabled = _miFocus.Enabled = _miMotion.Enabled = _settings.Design == MapDesign.Original;
+            _miDisc.Checked = _settings.Mode == ViewMode.Disc;
+            _miMotion.Checked = _settings.Motion;
             _miRing.Checked = _settings.Mode == ViewMode.Ring;
             _miFocus.Checked = _settings.Mode == ViewMode.Focus;
             _miTrack.Checked = _settings.Orient == MapOrientation.TrackUp;
@@ -106,6 +126,8 @@ namespace MissionMap.Plugin
             catch (Exception ex) { InputFaults++; Log.Fault(where, ex); }
         }
 
+        void OnMenuDisc(object s, EventArgs e) { Guarded(() => { _settings.Mode = ViewMode.Disc; Changed(); }, "menu-disc"); }
+        void OnMenuMotion(object s, EventArgs e) { Guarded(() => { _settings.Motion = !_settings.Motion; Changed(); }, "menu-motion"); }
         void OnMenuRing(object s, EventArgs e) { Guarded(() => { _settings.Mode = ViewMode.Ring; Changed(); }, "menu-ring"); }
         void OnMenuFocus(object s, EventArgs e) { Guarded(() => { _settings.Mode = ViewMode.Focus; Changed(); }, "menu-focus"); }
         void OnMenuTrack(object s, EventArgs e) { Guarded(() => { _settings.Orient = MapOrientation.TrackUp; Changed(); }, "menu-track"); }

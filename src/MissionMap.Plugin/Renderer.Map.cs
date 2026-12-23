@@ -210,7 +210,7 @@ namespace MissionMap.Plugin
             for (int i = 0; i < s.HintCount; i++)
             {
                 bool tg = s.Hints[i].Target;
-                Brush b = s.Greyed ? _kit.BDone : tg ? _kit.BActive : _kit.BText;
+                Brush b = s.Greyed ? _kit.BDone : tg ? _kit.BActive : _t.DiscLook ? _kit.BDotY : _kit.BText;
                 double a = s.Hints[i].AngDeg * Math.PI / 180.0;
                 float dx = (float)Math.Cos(a), dy = (float)Math.Sin(a);
                 float tx = s.Hints[i].X, ty = s.Hints[i].Y, sz = 9 * k;

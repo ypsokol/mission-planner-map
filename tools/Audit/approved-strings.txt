@@ -210,3 +210,36 @@ zoom
 °
 Ø 
 Ø far AUTO
+## 1.5.0: tilted disc view: tape labels (9 18 27 36), theme suffix " Disc", "OFF TRACK" texts, menu texts, settings keys corridor/disc/motion, log keys menu-disc / menu-motion. No Mission Planner member names.
+ Disc
+18
+27
+36
+9
+Motion (flowing corridor, pulse)
+OFF TRACK 
+OFF TRACK far
+Tilted disc (tape, corridor)
+corridor
+disc
+menu-disc
+menu-motion
+motion
+## 1.6.0: designs: menu texts, settings key design and its values, font families, widest rim number, log key and message. No Mission Planner member names.
+000°
+Bahnschrift
+Blob
+Blob Pro
+DESIGN
+Original (disc, ring, focus)
+Segoe UI Black
+Toy
+Zero
+blob
+blobpro
+design
+design switched off after repeated faults
+menu-design
+original
+toy
+zero

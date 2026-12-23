@@ -119,15 +119,15 @@ namespace MissionMap.Plugin
             try
             {
                 var p = FilePath;
-                if (!File.Exists(p)) return new ViewSettings();
+                if (!File.Exists(p)) return ViewSettings.Parse(null);
                 var fi = new FileInfo(p);
-                if (fi.Length > 65536) return new ViewSettings();
+                if (fi.Length > 65536) return ViewSettings.Parse(null);
                 return ViewSettings.Parse(File.ReadAllText(p, Encoding.UTF8));
             }
             catch (Exception ex)
             {
                 Log.Fault("settings-load", ex);
-                return new ViewSettings();
+                return ViewSettings.Parse(null);
             }
         }
 

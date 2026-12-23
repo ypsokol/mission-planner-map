@@ -29,7 +29,7 @@ navigates to the waypoints without the Mission Planner map. Opened from the Flig
     mission_item float degrees. Retry every 5 s while unresolved.
   * `MapWindow` — borderless, WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE, MA_NOACTIVATE, WM_NCHITTEST move/resize
     (`WindowHit`), swallows NC double-click/system menu, 100 ms timer, mission read 1 Hz, render to
-    `Format32bppRgb` back buffer only when `Scene.Hash` changes, OnPaint blits the clip rect. Settings saved 2 s
+    `Format32bppPArgb` back buffer only when `Scene.Hash` changes, OnPaint blits the clip rect (`SourceCopy`, nearest neighbour). Settings saved 2 s
     after a change and on hide/exit. 50 consecutive tick faults → timer slows to 2 s.
     The data path (read → filter → build → draw into the back buffer) is `FramePipeline`; `MapWindow` keeps the window and thin pass-throughs for tests.
     Split in partials: `MapWindow.cs` (lifecycle, timer), `.Input.cs` (WndProc, mouse, zoom), `.Menu.cs` (≡ menu), `.Screens.cs` (monitors, full screen, DPI).
@@ -39,7 +39,7 @@ navigates to the waypoints without the Mission Planner map. Opened from the Flig
     `Theme.OverlayKey` (1,0,1), casings and text halos. Other designs (Classic, HUD, Avionics, Night, Clean,
     Blueprint, Bold, Minimal, High) live only in `tools/DesignPreview/PreviewThemes.cs` and are not compiled into the plugin.
     The plugin keeps `Daylight` → `DaylightDark` → `DaylightDarkNav` (the shipped E2) and the two overlay derivations.
-    Ring band + range circles cached in an opaque bitmap (`EnsureStatic`); range circles have no labels (1.3.4).
+    Ring band + range circles cached in an opaque PArgb bitmap (`EnsureStatic`); range circles have no labels (1.3.4).
   * Pilot readouts are computed in `SceneBuilder`: info line, arrival
     (`ViewSettings.ArrivalM`, default 30 m, pulse 1.5 Hz from `FrameInput.NowSec`), home hint (`Scene.HHome`,
     waypoint hints first so the target wins overlaps), ETA via `Countdown` (tau 1.5 s, > 25 % and > 5 s jumps).
@@ -56,6 +56,31 @@ navigates to the waypoints without the Mission Planner map. Opened from the Flig
   RimHalf 11k / RimHeight 17k, 2.5k dark outline, stacking levels by angular clash (heading, course, target).
   Other designs kept as switches for previews: `NoseMode` 1 short / 2 rim only, `GhostTail`.
 * Satellite map work exists separately as 1.4.0 (built on 1.3.2); this 1.3.x line has no map.
+
+## Designs (1.6.0)
+* `ViewSettings.Design` (`MapDesign`: Original, Blob, BlobPro, Toy, Zero; file key `design`, unknown → Original). `ViewSettings.View` = `Mode` for Original, else Ring:
+  `SceneBuilder` reads `View`, never `Mode`. The new designs only draw the ring `Scene`; no flight maths of their own.
+* `src/MissionMap.Plugin/Designs/`: `DesignView` (base: kit per scale, live + grey `Set`, static bitmap, rim numbers with collision boxes, trajectory, texts, link pill),
+  `BlobDesign` (two palettes), `ToyDesign`, `ZeroDesign`. New design = enum value + settings name + `DesignView.Create` + menu line + class; the tests loop over `D.New`.
+* `FramePipeline.SetLook(theme, design)` owns and disposes the design. A throwing design → that frame by `Renderer` (complete picture), 3 in a row → Original until the next `SetLook`.
+* Owner's choices: old views stay as "Original" and stay the default after the update; Blob Pro = graphite + ice blue drops, violet trajectory; pink Blob kept.
+* Limits inside `DesignView`: rim marks never move inward past `MinIn` (0.42 R, else they would point the other way); target number on the rim from R ≥ 130k, nose number from R ≥ 100k;
+  flown waypoints at the edge are cut, future ones become rim marks (`AtRim`), drawn after the clip is reset.
+* Tests: `DesignTests.cs` (pictures, switcher, fallback, long use), `DesignSettingsTests`; previews `tools/DesignPreview <dir> blob|blobpro|toy|zero`, speed `<dir> design-perf`.
+
+## Tilted disc (1.5.0)
+* `ViewMode.Disc` next to Ring/Focus. `new ViewSettings()` is still Ring (tests), `Parse` starts from Disc; `SettingsStore.Load` uses `Parse(null)` when the file is missing/bad, so new installs open Disc.
+* Ellipse = circle squashed by `_ky = ry/rx` (0.35..0.75); everything goes through `SceneBuilder.ToScreen`. Drone at `Cy - dv*ry`, dv −0.12 forward / +0.30 backwards (screen course vs up > 120°, speed ≥ 2 m/s, back below 90°), tau 0.6 s.
+* Corridor ±`CorridorM` (8) around the leg previous→target (home for target 0; in RTL/no home the vehicle position when the target changes). Off at |xte| > half, back at 0.85×half. Bars every max(18 m, 14 px), ≤ 64, only along the stretch from 40 m behind the drone to one span ahead (fixed spacing on long legs). Idle target pulse only while armed. `_flow` runs only with Motion + Live + gs ≥ 0.8.
+* Look = `Theme.DiscOf(base)` swapped in `Renderer.Draw`; code in `Renderer.Disc.cs` (corridor, dots, tape, rim letters, pills). Tape numbers only; N/E/S/W on the rim (owner).
+* Settings keys: `mode=disc`, `corridor`, `motion`. Menu: "Tilted disc", "Motion". Tests: `DiscTests`, `DiscUiTests`; previews: `tools/DesignPreview ... disc`.
+* Overlay: no AA, opaque colours (colour-key rule still holds).
+
+## Frame cost (1.5.0, measured on Windows GDI+)
+* Bitmaps must be `Format32bppPArgb`: copying an Rgb image costs about 4x more (1080p: 3-5 ms vs 0.7 ms), so an Rgb cache or buffer made things slower, not faster. Disc caches background + ground + range ellipses (`EnsureDiscStatic`, PArgb, key includes the drone position); the heading tape strip cache saved only about 0.3 ms and was skipped.
+* Every pixel must stay alpha 255 (PArgb shows others darker, next to the overlay key). Test `PixelsStayOpaque`; repaint counts per state in `RepaintsFollowTheState` (disarmed / hover without motion: 0, cruising: 10 Hz).
+* Measure with `tools/DesignPreview ... perf` (variants interleaved per frame; runs on this machine drift by about 50 %, only ratios inside one run count) and `MissionMap.E2E.exe bench stub dll secs WxH mode` (window 420x420 by default, use a real size).
+* Checked on Windows 11 in 1.6.0 (screen pixels against the back buffer, every look × both overlay modes): no fringe, clicks on see-through areas reach the window below.
 
 ## Auto zoom (1.3 follow-zoom)
 * `Core/AutoZoom.cs`, owned by `SceneBuilder.Auto`. Radius = d × max(1.4, userR/500) for d < 500 m, d = min(to target,
@@ -92,8 +117,7 @@ navigates to the waypoints without the Mission Planner map. Opened from the Flig
 * Plugin loader: `Assembly.LoadFile` on each top-level `plugins/*.dll`; skips names containing "system."/"microsoft.".
 
 ## Ideas not done yet (ask the pilot first)
-* Overlay is shipped (switchable). Still unverified on Windows: fringe look, click-through, TopMost over players.
-* Theme switch in the menu (E2 day / E3 or Night) if the pilot asks.
+* Overlay is shipped (switchable). Still unverified on Windows: TopMost over real video players.
 * Altitude in the info line (needs `alt` + `multiplieralt` on the allowlist), guided "fly to here" target.
 * RTL leg back to home, DO_JUMP loops, altitude per waypoint.
 

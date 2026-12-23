@@ -4,7 +4,10 @@ using System.Text;
 
 namespace MissionMap.Core
 {
-    public enum ViewMode { Ring = 0, Focus = 1 }
+    /// <summary>Ring: compass ring. Focus: next legs full window. Disc: tilted ground disc with heading tape and corridor.</summary>
+    public enum ViewMode { Ring = 0, Focus = 1, Disc = 2 }
+    /// <summary>Look of the window. Original has its own views (<see cref="ViewMode"/>); the other designs always use the ring geometry.</summary>
+    public enum MapDesign { Original = 0, Blob = 1, BlobPro = 2, Toy = 3, Zero = 4 }
     /// <summary>Solid window; transparent window (over video, ring border kept); transparent outside the ring only.</summary>
     public enum BackgroundMode { Solid = 0, Transparent = 1, RingOnly = 2 }
     public enum MapOrientation { TrackUp = 0, NorthUp = 1 }
@@ -18,7 +21,11 @@ namespace MissionMap.Core
         public const int HintsAll = 99;
         public const int MinWidth = 200, MinHeight = 200, MaxSize = 8000;
 
+        public MapDesign Design = MapDesign.Original;
+        /// <summary>View of the Original design. Kept while another design is active, so going back restores it.</summary>
         public ViewMode Mode = ViewMode.Ring;
+        /// <summary>The view that is really built: the new designs are drawn on the ring geometry.</summary>
+        public ViewMode View { get { return Design == MapDesign.Original ? Mode : ViewMode.Ring; } }
         public MapOrientation Orient = MapOrientation.TrackUp;
         public int Hints = 2;                 // 1, 2, 3 or HintsAll
         public int ZoomIndex = DefaultZoom;
@@ -44,6 +51,10 @@ namespace MissionMap.Core
         public string Monitor = "";
         /// <summary>Zoom in near waypoints (100 m → 15 m radius) and back out after them.</summary>
         public bool AutoZoom = true;
+        /// <summary>Corridor half width around the active leg (metres); inside it the drone is on track.</summary>
+        public int CorridorM = 8;
+        /// <summary>Flowing corridor bars and pulsing target ring (Disc view).</summary>
+        public bool Motion = true;
 
         public double ZoomSpanM { get { return ZoomSpans[ClampZoom(ZoomIndex)]; } }
 
@@ -72,10 +83,14 @@ namespace MissionMap.Core
         static bool IsNotOff(string v) { return !(v == "0" || v == "false"); }
         static bool Int(string v, out int i) { return int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out i); }
 
+        /// <summary>File values of <see cref="MapDesign"/>, same order.</summary>
+        static readonly string[] DesignNames = { "original", "blob", "blobpro", "toy", "zero" };
+
         // Order = order in the file. Adding a setting: one field plus one entry here.
         static readonly Key[] Keys =
         {
-            new Key("mode", s => s.Mode == ViewMode.Focus ? "focus" : "ring", (s, v, r) => s.Mode = v == "focus" ? ViewMode.Focus : ViewMode.Ring),
+            new Key("mode", s => s.Mode == ViewMode.Focus ? "focus" : s.Mode == ViewMode.Disc ? "disc" : "ring", (s, v, r) => s.Mode = v == "focus" ? ViewMode.Focus : v == "ring" ? ViewMode.Ring : ViewMode.Disc),
+            new Key("design", s => DesignNames[(int)s.Design], (s, v, r) => s.Design = (MapDesign)Math.Max(0, Array.IndexOf(DesignNames, v))), // unknown = Original
             new Key("orientation", s => s.Orient == MapOrientation.NorthUp ? "north" : "track", (s, v, r) => s.Orient = v == "north" ? MapOrientation.NorthUp : MapOrientation.TrackUp),
             new Key("hints", s => s.Hints == HintsAll ? "all" : I(s.Hints), (s, v, r) => { int i; s.Hints = v == "all" ? HintsAll : Int(v, out i) ? NormHints(i) : 2; }),
             new Key("zoom", s => I(s.ZoomIndex), (s, v, r) => { int i; if (Int(v, out i)) s.ZoomIndex = ClampZoom(i); }),
@@ -88,6 +103,8 @@ namespace MissionMap.Core
                 (s, v, r) => s.Background = v == "transparent" ? BackgroundMode.Transparent : v == "ring" ? BackgroundMode.RingOnly : BackgroundMode.Solid),
             new Key("arrival", s => I(s.ArrivalM), (s, v, r) => { int i; if (Int(v, out i)) s.ArrivalM = Clamp(i, 5, 500); }),
             new Key("fullscreen", s => B(s.FullScreen), (s, v, r) => s.FullScreen = IsOn(v)),
+            new Key("corridor", s => I(s.CorridorM), (s, v, r) => { int i; if (Int(v, out i)) s.CorridorM = Clamp(i, 2, 50); }),
+            new Key("motion", s => B(s.Motion), (s, v, r) => s.Motion = IsNotOff(v)),
             new Key("autozoom", s => B(s.AutoZoom), (s, v, r) => s.AutoZoom = IsNotOff(v)),
             new Key("monitor", s => CleanName(s.Monitor), (s, v, r) => s.Monitor = CleanName(r)),
             new Key("x", s => s.HasPosition ? I(s.X) : null, (s, v, r) => { int i; if (Int(v, out i) && i > -100000 && i < 100000) { s.X = i; s._gotX = true; } }),
@@ -121,7 +138,7 @@ namespace MissionMap.Core
 
         public static ViewSettings Parse(string text)
         {
-            var s = new ViewSettings();
+            var s = new ViewSettings { Mode = ViewMode.Disc }; // a file without a mode (new install) opens the tilted disc
             if (string.IsNullOrEmpty(text)) return s;
             if (text.Length > 65536) text = text.Substring(0, 65536);
             foreach (var raw in text.Split('\n'))

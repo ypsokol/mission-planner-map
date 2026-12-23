@@ -12,6 +12,7 @@ namespace MissionMap.Plugin
     internal sealed class FramePipeline : IDisposable
     {
         const double MissionPeriodSec = 1.0;
+        const int MaxDesignFaults = 3;
 
         readonly MpReader _reader;
         readonly Mission _mission = new Mission();
@@ -19,6 +20,8 @@ namespace MissionMap.Plugin
         readonly SceneBuilder _builder = new SceneBuilder();
         readonly Scene _scene = new Scene();
         readonly Renderer _renderer = new Renderer();
+        DesignView _design; // null = Original, drawn by _renderer
+        int _designFaults;  // in a row
 
         RawMissionItem[] _missionBuf = new RawMissionItem[64];
         Bitmap _buffer;
@@ -30,17 +33,33 @@ namespace MissionMap.Plugin
         public Func<double, VehicleSample> SampleSource;
         public Func<RawMissionItem[]> MissionSource;
         public int Renders;
+        public int DiscStaticBuilds { get { return _renderer.DiscStaticBuilds; } }
 
         public FramePipeline(MpReader reader) { _reader = reader; }
 
         public Scene Scene { get { return _scene; } }
         public Mission Mission { get { return _mission; } }
         public AutoZoom Auto { get { return _builder.Auto; } }
-        public Color Background { get { return _renderer.Background; } }
-        public Theme Theme
+        public Color Background { get { return _design != null ? _design.BackColor : _renderer.Background; } }
+        /// <summary>The design that draws now; null = Original (chosen, or after repeated faults of a design).</summary>
+        public DesignView Design { get { return _design; } }
+        public Theme Theme { get { return _renderer.Theme; } }
+
+        /// <summary>Sets what draws the frames. The theme is always set: it is the fallback when the design fails. Takes over the design (disposes it).</summary>
+        public void SetLook(Theme theme, DesignView design)
         {
-            get { return _renderer.Theme; }
-            set { _renderer.Theme = value; _forceRender = true; }
+            _renderer.Theme = theme;
+            DropDesign();
+            _design = design;
+            _designFaults = 0;
+            _forceRender = true;
+        }
+
+        void DropDesign()
+        {
+            var old = _design;
+            _design = null;
+            if (old != null) old.Dispose();
         }
 
         /// <summary>The next <see cref="Update"/> redraws even if the scene did not change.</summary>
@@ -93,12 +112,31 @@ namespace MissionMap.Plugin
             if (_buffer == null || _buffer.Width != w || _buffer.Height != h)
             {
                 if (_buffer != null) _buffer.Dispose();
-                _buffer = new Bitmap(w, h, PixelFormat.Format32bppRgb);
+                // PArgb copies to the window about 4x faster than Rgb at full screen; every pixel stays opaque (see test PixelsStayOpaque)
+                _buffer = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
             }
-            using (var g = Graphics.FromImage(_buffer)) _renderer.Draw(g, _scene);
+            if (!DrawDesign()) using (var g = Graphics.FromImage(_buffer)) _renderer.Draw(g, _scene);
             _lastHash = _scene.Hash;
             _forceRender = false;
             Renders++;
+        }
+
+        /// <summary>False: the frame still has to be drawn by the Original renderer (no design chosen, or it failed). A pilot must never look at a frozen map.</summary>
+        bool DrawDesign()
+        {
+            if (_design == null) return false;
+            try
+            {
+                using (var g = Graphics.FromImage(_buffer)) _design.Draw(g, _scene);
+                _designFaults = 0;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Fault("design", ex);
+                if (++_designFaults >= MaxDesignFaults) { DropDesign(); Log.Info("design switched off after repeated faults"); }
+                return false;
+            }
         }
 
         /// <summary>Test hook: the current buffer as a fresh bitmap.</summary>
@@ -109,16 +147,20 @@ namespace MissionMap.Plugin
         {
             if (_buffer == null)
             {
-                g.Clear(_renderer.Background);
+                g.Clear(Background);
                 return;
             }
             clip.Intersect(new Rectangle(0, 0, _buffer.Width, _buffer.Height));
             if (clip.Width <= 0 || clip.Height <= 0) return;
+            // opaque 1:1 copy: no blending, no resampling (about 30 % faster than the defaults)
+            g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
             g.DrawImage(_buffer, clip, clip, GraphicsUnit.Pixel);
         }
 
         public void Dispose()
         {
+            DropDesign();
             _renderer.Dispose();
             if (_buffer != null) { _buffer.Dispose(); _buffer = null; }
         }

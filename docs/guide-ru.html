@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><title>Mission Map 1.3 — инструкция</title>
+<html lang="ru"><head><meta charset="utf-8"><title>Mission Map 1.6 — инструкция</title>
 <style>
   body { margin:0; background:#eef0f3; font-family:"Segoe UI","DejaVu Sans",Arial,sans-serif; color:#1d2025; }
   .page { width:1600px; box-sizing:border-box; padding:56px 64px 64px; }
@@ -27,7 +27,7 @@
 </style></head>
 <body><div class="page">
   <h1>Mission Map — экран пилота</h1>
-  <div class="sub">Плагин для Mission Planner · версия 1.3.0 · навигация по точкам миссии без карты Mission Planner, можно поверх видео с камеры</div>
+  <div class="sub">Плагин для Mission Planner · версия 1.6.0 · навигация по точкам миссии без карты Mission Planner, можно поверх видео с камеры</div>
 
   <div class="card ok"><p style="margin:0"><b>Безопасно:</b> плагин только <b>читает</b> данные Mission Planner. Он ничего не отправляет на дрон и не меняет параметры и настройки.</p></div>
 
@@ -35,13 +35,35 @@
   <div class="card"><ol>
     <li>Закройте Mission Planner.</li>
     <li>Нажмите на zip правой кнопкой → <b>Свойства</b> → галочка <b>Разблокировать</b> → <b>OK</b>.</li>
-    <li>Скопируйте <code>plugin\MissionMap.dll</code> в папку <code>plugins</code> Mission Planner (обычно <code>C:\Program Files (x86)\Mission Planner\plugins</code>). Если стоит версия 1.0 — замените файл.</li>
+    <li>Скопируйте <code>plugin\MissionMap.dll</code> в папку <code>plugins</code> Mission Planner (обычно <code>C:\Program Files (x86)\Mission Planner\plugins</code>). Если стоит старая версия — замените файл.</li>
     <li>Запустите Mission Planner. На вкладке <b>Полётные данные (Flight Data)</b> нажмите <b>правой кнопкой по карте</b> → <b>Mission Map — show / hide</b>. Откроется окно, повторное нажатие — скроет его.</li>
     <li>Если окно было открыто при выходе, в следующий раз оно откроется само — на том же мониторе и месте.</li>
     <li>Миссия берётся из Mission Planner: прочитайте её с дрона (<b>Read</b>) или запишите (<b>Write</b>) на вкладке Flight Plan.</li>
   </ol></div>
 
-  <h2>2. Экран пилота</h2>
+  <h2>2. Дизайн окна</h2>
+  <div class="card" style="margin-bottom:22px"><ul>
+    <li>Меню <span class="btn">≡</span> → первый раздел <b>DESIGN</b>. Нажмите на название — вид изменится сразу и запомнится.</li>
+    <li>Данные во всех дизайнах одинаковые: путь к точке, азимут, расстояние, нос дрона, траектория, точки, дом и связь.</li>
+    <li>После обновления окно открывается в том виде, который был раньше.</li>
+  </ul></div>
+  <div class="two">
+    <div><img src="img/design-blob.png"><div class="cap"><b>Blob</b> — дрон и цель как одна капля. Розовая капля ведёт к точке, бирюзовая стрелка — траектория.</div></div>
+    <div><img src="img/design-blobpro.png"><div class="cap"><b>Blob Pro</b> — то же в строгих цветах: графит, голубая капля, фиолетовая траектория.</div></div>
+  </div>
+  <div class="two" style="margin-top:26px">
+    <div><img src="img/design-toy.png"><div class="cap"><b>Toy</b> — как карта в мобильной игре. Красная линия ведёт к точке, синяя стрелка — траектория, жёлтые кнопки — следующие точки.</div></div>
+    <div><img src="img/design-zero.png"><div class="cap"><b>Zero</b> — минимум: салатовая линия ведёт к точке, голубая стрелка — траектория, белая дуга — нос.</div></div>
+  </div>
+  <div class="card" style="margin-top:26px"><ul>
+    <li><b>Число на краю в цвете цели</b> — азимут на точку. <b>Белое или тёмное число</b> — куда смотрит нос. Когда отметки совпали, нос направлен на точку.</li>
+    <li><b>Метки на траектории</b> — через 10 секунд полёта (на малой скорости через 30 или 60).</li>
+    <li><b>Original</b> — прежний вид: наклонный диск, кольцо или фокус. Раздел <b>VIEW</b> и пункт <b>Motion</b> работают только с ним, в других дизайнах они серые.</li>
+    <li>Над видео: <b>Transparent</b> — видны только линии и цифры, <b>Transparent outside the ring</b> — круг карты остаётся закрашенным.</li>
+  </ul></div>
+
+  <h2>3. Экран пилота (Original, кольцо)</h2>
+  <div class="card warn" style="margin-bottom:22px"><p style="margin:0">Картинки в разделах 3–9 сняты в версии 1.3. Сейчас нет кнопок + и −, метки режима слева вверху и подписей расстояния внутри круга (номера 6, 7, 11, 12): азимут и расстояние до точки — в верхней строке.</p></div>
   <div class="shot"><img src="img/ring1080.png" width="1472" height="828"><div class="n" style="left:475px;top:31px">1</div>
 <div class="n" style="left:774px;top:452px">2</div>
 <div class="n" style="left:652px;top:172px">3</div>
@@ -64,12 +86,12 @@
     <li><b class="k">7</b><b>Дом «H»</b> с расстоянием.</li>
     <li><b class="k">8</b><b>Метки на кольце:</b> белая — нос, голубая — на точку, розовая — направление полёта.</li>
     <li><b class="k">9</b><b>Курс</b> числом (куда смотрит нос).</li>
-    <li><b class="k">10</b><b>Кнопки</b> <span class="btn">≡</span> меню, <span class="btn">+</span> <span class="btn">−</span> масштаб. На весь экран скрыты — двиньте мышью.</li>
+    <li><b class="k">10</b><b>Кнопка</b> <span class="btn">≡</span> — меню. Масштаб — колесо мыши. На весь экран кнопка скрыта — двиньте мышью.</li>
     <li><b class="k">11</b><b>Пунктирные круги</b> — расстояние. «Ø 482 m AUTO» внизу слева — ширина круга, AUTO — работает автомасштаб.</li>
     <li><b class="k">12</b><b>Подпись линии</b> — азимут и расстояние до точки (всегда с той стороны, где нет розовой линии).</li>
   </ul>
 
-  <h2>3. Автоматический масштаб у точки</h2>
+  <h2>4. Автоматический масштаб у точки</h2>
   <img src="img/autozoom.png" width="1452" style="display:block;border-radius:10px">
   <div style="display:flex;gap:24px;font-size:21px;color:#444;margin-top:8px"><div style="flex:1">200 м до точки</div><div style="flex:1">100 м</div><div style="flex:1">30 м</div><div style="flex:1">30 м после точки</div></div>
   <div class="card" style="margin-top:18px"><ul>
@@ -77,26 +99,26 @@
     <li>Ближе всего — радиус <b>15 м</b>. У <b>последней точки миссии</b> и у <b>дома при RTL</b> — радиус <b>5 м</b>.</li>
     <li>На большой скорости окно не приближает слишком сильно: в круге всегда видно минимум 3 секунды полёта.</li>
     <li>После точки окно так же отдаляется. Если следующая точка близко, масштаб остаётся крупным.</li>
-    <li>Колесо или <span class="btn">+</span> <span class="btn">−</span> во время автомасштаба — он остановится до следующей точки. Выключить: меню → <b>Auto zoom near waypoint</b>.</li>
+    <li>Колесо мыши во время автомасштаба — он остановится до следующей точки. Выключить: меню → <b>Auto zoom near waypoint</b>.</li>
   </ul></div>
 
-  <h2>4. Возврат домой и режимы полёта</h2>
+  <h2>5. Возврат домой и режимы полёта</h2>
   <div class="two">
-    <div><img src="img/rtl.png"><div class="cap"><b>RTL</b>: синяя метка «RTL › HOME», строка «HOME 250° 1.1 km», синяя линия и масштаб ведут к <b>H</b>. Точки миссии серые.</div></div>
-    <div><img src="img/land.png"><div class="cap"><b>LAND</b>: метка режима, цели нет.</div></div>
-    <div><img src="img/loiter.png"><div class="cap"><b>LOITER</b> и другие режимы: метка режима, миссия как обычно. В AUTO метки нет.</div></div>
+    <div><img src="img/rtl.png"><div class="cap"><b>RTL</b>: строка «HOME 250° 1.1 km», синяя линия и масштаб ведут к <b>H</b>. Точки миссии серые.</div></div>
+    <div><img src="img/land.png"><div class="cap"><b>LAND</b>: надпись LAND, цели нет.</div></div>
+    <div><img src="img/loiter.png"><div class="cap"><b>LOITER</b> и другие режимы: миссия как обычно.</div></div>
   </div>
 
-  <h2>5. Связь</h2>
+  <h2>6. Связь</h2>
   <div class="two">
     <div><img src="img/weak.png"><div class="cap"><b>LINK WEAK</b> (жёлтая) — данных нет больше 1,5 с.</div></div>
     <div><img src="img/lost.png"><div class="cap"><b>NO LINK</b> (красная) — больше 5 с. Последнее положение остаётся серым.</div></div>
     <div><img src="img/back.png"><div class="cap"><b>LINK BACK</b> (зелёная) — связь вернулась, видна 2 секунды.</div></div>
   </div>
 
-  <h2>6. Поверх видео с камеры</h2>
+  <h2>7. Поверх видео с камеры</h2>
   <div class="two">
-    <div><img src="img/overlay.png"><div class="cap"><b>Режим «Overlay on video»</b>: фон прозрачный, видно видео, нарисованы только маршрут, кольцо и цифры с тёмной обводкой. Клики по пустым местам уходят в окно с видео.</div></div>
+    <div><img src="img/overlay.png"><div class="cap"><b>Меню → BACKGROUND → Transparent</b>: фон прозрачный, видно видео, нарисованы только маршрут, кольцо и цифры. Клики по пустым местам уходят в окно с видео.</div></div>
   </div>
   <div class="card warn" style="margin-top:22px"><ul>
     <li>Видео-программа должна быть <b>в окне</b> или «полноэкранная без рамки». В «эксклюзивном полноэкранном» режиме она закрывает все окна.</li>
@@ -104,7 +126,7 @@
     <li>Картинка видео на этой странице — пример, не реальная съёмка.</li>
   </ul></div>
 
-  <h2>7. Второй монитор и весь экран</h2>
+  <h2>8. Второй монитор и весь экран</h2>
   <div class="card"><ul>
     <li><b>Move to next monitor</b> в меню <span class="btn">≡</span> — переносит окно на следующий монитор.</li>
     <li><b>Full screen</b> или <b>двойной щелчок</b> по окну — на весь экран этого монитора и обратно. Монитор запоминается.</li>
@@ -112,23 +134,23 @@
     <li>Если запомненного монитора нет, окно откроется на основном экране.</li>
   </ul></div>
 
-  <h2>8. Вид «Фокус»</h2>
+  <h2>9. Вид «Фокус»</h2>
   <div class="two">
     <div><img src="img/focus1080.png"><div class="cap"><b>Focus</b>: только текущий и следующий отрезок, дрон ниже центра — больше видно впереди.</div></div>
     <div><img src="img/arrival.png"><div class="cap">Поверх видео, подлёт к точке 5: точка пульсирует.</div></div>
   </div>
 
-  <h2>9. Меню <span class="btn">≡</span></h2>
+  <h2>10. Меню <span class="btn">≡</span></h2>
   <div class="card"><ul>
-    <li><b>Compass ring / Focus</b> — вид. <b>Track-up / North-up</b> — по курсу или север вверху.</li>
+    <li><b>DESIGN</b> — дизайн окна. <b>Tilted disc / Compass ring / Focus</b> — вид для Original. <b>Track-up / North-up</b> — по курсу или север вверху.</li>
     <li><b>Next 1 / 2 / 3 waypoints, All waypoints</b> — сколько следующих точек показывать у края.</li>
-    <li><b>Info line</b> — информационная строка. <b>Auto zoom near waypoint</b> — автомасштаб у точки. <b>Overlay on video</b> — прозрачный фон.</li>
+    <li><b>Info line</b> — информационная строка. <b>Auto zoom near waypoint</b> — автомасштаб у точки. <b>BACKGROUND</b> — сплошной или прозрачный фон.</li>
     <li><b>Full screen</b>, <b>Move to next monitor</b>, <b>Lock window position</b>, <b>Always on top</b>.</li>
-    <li><b>Zoom in / Zoom out / Reset zoom</b> — масштаб (также колесо мыши и кнопки <span class="btn">+</span> <span class="btn">−</span>). <b>Close</b> — скрыть окно.</li>
+    <li><b>Zoom in / Zoom out / Reset zoom</b> — масштаб (также колесо мыши). <b>Close</b> — скрыть окно.</li>
     <li>Окно в обычном режиме: перетащить за пустое место, размер — за край или угол.</li>
   </ul></div>
 
-  <h2>10. Если что-то не так</h2>
+  <h2>11. Если что-то не так</h2>
   <div class="card warn"><ul>
     <li>Нет пункта в меню карты — проверьте, что zip <b>разблокирован</b> и файл лежит прямо в <code>plugins</code>.</li>
     <li>Сбросить настройки окна — удалите <code>%LOCALAPPDATA%\MissionMapPlugin\settings.ini</code>.</li>

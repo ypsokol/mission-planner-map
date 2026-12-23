@@ -15,27 +15,29 @@ namespace MissionMap.Plugin
         float _sCx, _sCy, _sR, _sK;
         public int StaticBuilds;
 
+        void PaintStatic(Graphics g, Scene s)
+        {
+            SetQuality(g);
+            g.Clear(_t.Bg);
+            if (!_t.RingFill.IsEmpty)
+                using (var fill = new SolidBrush(_t.RingFill)) g.FillEllipse(fill, s.Cx - s.R, s.Cy - s.R, 2 * s.R, 2 * s.R);
+            if (_kit.PenBand != null) { float hb = _t.BandWidth / 2 * s.K; g.DrawEllipse(_kit.PenBand, s.Cx - s.R + hb, s.Cy - s.R + hb, 2 * s.R - 2 * hb, 2 * s.R - 2 * hb); }
+            if (_kit.PenRange != null)
+                for (int i = 1; i <= 2; i++)
+                {
+                    float r = s.R * i / 3f;
+                    g.DrawEllipse(_kit.PenRange, s.Cx - r, s.Cy - r, 2 * r, 2 * r);
+                }
+        }
+
         /// <summary>Background, ring band and range circles never rotate: drawn once into an opaque cache.</summary>
         void EnsureStatic(Scene s)
         {
             if (_static != null && _static.Width == s.W && _static.Height == s.H && ReferenceEquals(_staticTheme, _t)
                 && _sCx == s.Cx && _sCy == s.Cy && _sR == s.R && _sK == s.K) return;
             if (_static != null) _static.Dispose();
-            _static = new Bitmap(s.W, s.H, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
-            using (var g = Graphics.FromImage(_static))
-            {
-                SetQuality(g);
-                g.Clear(_t.Bg);
-                if (!_t.RingFill.IsEmpty)
-                    using (var fill = new SolidBrush(_t.RingFill)) g.FillEllipse(fill, s.Cx - s.R, s.Cy - s.R, 2 * s.R, 2 * s.R);
-                if (_kit.PenBand != null) { float hb = _t.BandWidth / 2 * s.K; g.DrawEllipse(_kit.PenBand, s.Cx - s.R + hb, s.Cy - s.R + hb, 2 * s.R - 2 * hb, 2 * s.R - 2 * hb); }
-                if (_kit.PenRange != null)
-                    for (int i = 1; i <= 2; i++)
-                    {
-                        float r = s.R * i / 3f;
-                        g.DrawEllipse(_kit.PenRange, s.Cx - r, s.Cy - r, 2 * r, 2 * r);
-                    }
-            }
+            _static = new Bitmap(s.W, s.H, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (var g = Graphics.FromImage(_static)) PaintStatic(g, s);
             _staticTheme = _t; _sCx = s.Cx; _sCy = s.Cy; _sR = s.R; _sK = s.K;
             StaticBuilds++;
         }

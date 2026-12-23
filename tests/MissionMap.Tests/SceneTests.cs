@@ -137,7 +137,7 @@ namespace MissionMap.Tests
             var items = new RawMissionItem[50];
             for (int i = 0; i < items.Length; i++) items[i] = T.Wp(i, (i % 7) * 30000 - 90000, (i % 5) * 40000 - 80000);
             var m = T.Mission(items);
-            foreach (var mode in new[] { ViewMode.Ring, ViewMode.Focus })
+            foreach (var mode in new[] { ViewMode.Ring, ViewMode.Focus, ViewMode.Disc })
             {
                 var s = Build(m, T.Vehicle(10, 10, 17, 9), new ViewSettings { AutoZoom = false, Mode = mode, ZoomIndex = 0 });
                 for (int i = 0; i < s.LegCount; i++)
@@ -234,8 +234,10 @@ namespace MissionMap.Tests
                     double t = (i % 2000) * 0.1;
                     var v = T.Vehicle(1000 + (i % 2000) * 0.2, 300 + (i % 2000) * 0.15, (i * 0.7) % 360, 5);
                     v.PacketStamp = i + 1;
+                    if ((i & 512) != 0) v.Mode = "RTL"; // returning home in every view
                     var inp = f.Process(v, i * 0.1);
-                    vs.Mode = (i & 1024) == 0 ? ViewMode.Ring : ViewMode.Focus;
+                    vs.Mode = (i & 1024) == 0 ? ViewMode.Ring : (i & 2048) == 0 ? ViewMode.Focus : ViewMode.Disc;
+                    vs.Motion = (i & 4096) == 0; // Disc with Motion on and off
                     b.Build(s, m, ref inp, vs, 480, 440, 1f);
                 }
             };
@@ -292,7 +294,7 @@ namespace MissionMap.Tests
                         items[i] = new RawMissionItem { Seq = r.Next(-3, 700), Command = r.Next(0, 4) == 0 ? r.Next(0, 300) : 16, Lat = Hostile(r, la), Lon = Hostile(r, lo) };
                     }
                     m.Update(items, n);
-                    vs.Mode = (ViewMode)r.Next(2);
+                    vs.Mode = (ViewMode)r.Next(3);
                     vs.Orient = (MapOrientation)r.Next(2);
                     vs.Hints = r.Next(0, 6);
                     vs.ZoomIndex = r.Next(-2, 20);
@@ -343,7 +345,7 @@ namespace MissionMap.Tests
                 var v = T.Vehicle(e, n, Math.Atan2(dx, dy) * 180 / Math.PI, wp);
                 v.PacketStamp = i + 1;
                 var inp = f.Process(v, i * 0.1);
-                vs.Mode = (i / 3000) % 2 == 0 ? ViewMode.Ring : ViewMode.Focus;
+                vs.Mode = (i / 3000) % 3 == 0 ? ViewMode.Ring : (i / 3000) % 3 == 1 ? ViewMode.Focus : ViewMode.Disc;
                 b.Build(s, m, ref inp, vs, 420, 420, 1f);
                 bool seen = false;
                 for (int q = 0; q < s.DotCount; q++) if (s.Dots[q].Kind == DotKind.Target) seen = true;

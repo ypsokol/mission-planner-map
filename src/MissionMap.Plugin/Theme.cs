@@ -98,6 +98,38 @@ namespace MissionMap.Plugin
         public bool GhostTail;
         public float NoseWidth = 3.4f;
 
+        // tilted disc view (ViewMode.Disc), see DiscOf
+        /// <summary>Waypoints yellow with dark numbers, thin legs, dotted range ellipses.</summary>
+        public bool DiscLook;
+        /// <summary>Ground ellipse fill (Empty: not filled, the window shows through in overlay mode).</summary>
+        public Color DiscFill;
+        public Color DotYellow, DotDoneYellow;
+        public static readonly Color Amber = Color.FromArgb(255, 174, 43);
+
+        /// <summary>
+        /// The tilted-disc look made from a base theme: yellow waypoints, blue target, magenta course, thin white legs.
+        /// Overlay and ring-only variants keep their transparency key, casings and plates.
+        /// </summary>
+        public static Theme DiscOf(Theme b)
+        {
+            var t = (Theme)b.MemberwiseClone();
+            t.Name = b.Name + " Disc";
+            t.DiscLook = true;
+            t.DiscFill = b.IsOverlay && b.RingFill.IsEmpty ? Color.Empty : C(31, 33, 39);
+            t.Ring = C(212, 215, 222);
+            t.Future = C(236, 238, 242); t.FutureFar = C(236, 238, 242);
+            t.Done = C(120, 124, 134);
+            t.Active = C(61, 149, 255); t.Target = C(61, 149, 255); t.TargetMark = C(61, 149, 255);
+            t.Course = C(255, 79, 210); t.CourseMark = C(255, 79, 210);
+            t.ActiveGlow = Color.Empty; t.TargetHalo = false;
+            t.DotYellow = C(255, 201, 51); t.DotDoneYellow = C(168, 154, 90);
+            t.NoseWidth = 2.2f; t.Line = 0.8f; t.DotScale = 1f;
+            t.BoldPrediction = true; t.LinesUnder = true; t.NoseMode = 0; t.GhostTail = false;
+            t.RangeRings = !b.IsOverlay || !b.RingFill.IsEmpty; t.RangeColor = C(104, 108, 118);
+            t.HeadingBox = false;
+            return t;
+        }
+
         internal static Color C(int r, int g, int b) { return Color.FromArgb(r, g, b); }
         internal static Color A(int a, int r, int g, int b) { return Color.FromArgb(a, r, g, b); }
 

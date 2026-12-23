@@ -74,12 +74,12 @@ done
 
 if [[ $QUICK == 0 ]]; then
   step "Gate 6: performance (baseline, previous release, new; back to back, twice, 40 s each)"
-  OLD="$ROOT/tools/bench-baseline/MissionMap-1.3.3.dll"
+  OLD="$ROOT/tools/bench-baseline/MissionMap-1.5.0.dll"
   : > "$OUT/logs/bench.log"
   for round in 1 2; do
     for what in none "$OLD" "$OUT/plugin/MissionMap.dll"; do
       (cd tools/E2E/Harness/bin/Release && mono MissionMap.E2E.exe bench "$ROOT/tools/E2E/StubRelease/bin/Release" "$what" 40 2>&1) \
-        | grep BENCH | sed "s#plugin=MissionMap.dll#plugin=new#; s#plugin=MissionMap-1.3.3.dll#plugin=old#" | tee -a "$OUT/logs/bench.log"
+        | grep BENCH | sed "s#plugin=MissionMap.dll#plugin=new#; s#plugin=MissionMap-1.5.0.dll#plugin=old#" | tee -a "$OUT/logs/bench.log"
     done
   done
   python3 - "$OUT/logs/bench.log" <<'PY'
@@ -88,7 +88,7 @@ rows = [dict(kv.split("=") for kv in l.split()[1:]) for l in open(sys.argv[1]) i
 def col(name, key="cpu_pct_of_core", f=float): return [f(r[key]) for r in rows if r["plugin"] == name]
 base, old, new = col("none"), col("old"), col("new")
 do = [o - b for o, b in zip(old, base)]; dn = [n - b for n, b in zip(new, base)]
-print("CPU over baseline (%% of one core) old 1.3.3: %s  new: %s" % (", ".join("%.2f" % x for x in do), ", ".join("%.2f" % x for x in dn)))
+print("CPU over baseline (%% of one core) old 1.5.0: %s  new: %s" % (", ".join("%.2f" % x for x in do), ", ".join("%.2f" % x for x in dn)))
 print("mean old %.2f %%, new %.2f %%, difference %+.2f %%; gen0 GCs per 40 s old %s new %s" % (sum(do)/len(do), sum(dn)/len(dn), sum(dn)/len(dn) - sum(do)/len(do), col("old","gc0",int), col("new","gc0",int)))
 PY
 fi

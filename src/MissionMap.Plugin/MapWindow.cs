@@ -43,6 +43,7 @@ namespace MissionMap.Plugin
         double _lastNow;
 
         public int Renders { get { return _pipe.Renders; } }
+        public int DiscStaticBuilds { get { return _pipe.DiscStaticBuilds; } }
         public int Ticks, Paints, TickFaults, PaintFaults, InputFaults;
 
         public MapWindow(ViewSettings settings, MpReader reader, float scaleOverride = 0f)
@@ -99,13 +100,13 @@ namespace MissionMap.Plugin
             return (float)Math.Round(k * 10) / 10f;
         }
 
-        /// <summary>Solid E2 or the same over video (colour-key transparency, managed WinForms property).</summary>
+        /// <summary>Design and background: solid, or over video (colour-key transparency, managed WinForms property).</summary>
         void ApplyOverlay()
         {
             var t = _settings.Background == BackgroundMode.RingOnly ? _ringOnlyTheme
                   : _settings.Background == BackgroundMode.Transparent ? _overlayTheme : _theme;
-            _pipe.Theme = t;
-            BackColor = t.Bg;
+            _pipe.SetLook(t, DesignView.Create(_settings.Design, _settings.Background));
+            BackColor = _pipe.Background;
             try { TransparencyKey = _settings.Overlay ? Theme.OverlayKey : Color.Empty; }
             catch (Exception ex) { Log.Fault("overlay", ex); }
         }
@@ -113,6 +114,11 @@ namespace MissionMap.Plugin
         internal void SetOverlay(bool on) { SetBackground(on ? BackgroundMode.Transparent : BackgroundMode.Solid); }
 
         internal void SetBackground(BackgroundMode b) { _settings.Background = b; ApplyOverlay(); Changed(); }
+
+        internal void SetDesign(MapDesign d) { _settings.Design = d; ApplyOverlay(); Changed(); }
+
+        /// <summary>What draws now; null = Original.</summary>
+        internal DesignView CurrentDesign { get { return _pipe.Design; } }
 
         internal void NoteMouse() { _lastMouse = Now(); }
         public ContextMenuStrip PopupMenu { get { return _menu; } }

@@ -1,11 +1,30 @@
 # Mission Map — Mission Planner plugin
 
-Version 1.3.4 — pilot screen: follow-zoom, RTL to home, link pill, bold predicted path, three backgrounds. A separate borderless window that shows the mission around the drone:
+Version 1.6.0 — pilot screen: five switchable designs, tilted disc view, ±8 m corridor, heading tape, follow-zoom, RTL to home, link pill, bold predicted path, three backgrounds. A separate borderless window that shows the mission around the drone:
 waypoints (numbered dots), mission legs with direction arrows, bearing + length of every leg,
 the drone heading, the real track (20 s prediction) and edge hints for waypoints outside the view.
 
 Strictly read-only: reads `MainV2.comPort.MAV.cs`, `MAV.wps` and `MAV.lastvalidpacket` through compiled
 getters for an allowlist of members. Never writes, sends, subscribes, hooks or P/Invokes.
+
+## 1.6.0 — Design switcher
+* Menu ≡ → DESIGN, first section: **Original** (disc, ring, focus), **Blob** (pink), **Blob Pro** (graphite and ice blue), **Toy**, **Zero**.
+  Changes at once, remembered (`design=original|blob|blobpro|toy|zero`). After the update the window opens with the look used before.
+* Every design shows the same data: way to the target, azimuth and distance, nose, straight trajectory with time marks, waypoints and home, link state.
+* The new designs are round, so VIEW and Motion are grey while one of them is active; the last view comes back with Original.
+  Zoom, auto zoom, orientation, edge hints, info line, backgrounds, full screen and monitors work in all designs.
+* Over video: "Transparent" shows only the shapes (Blob and Toy keep the rim), "Transparent outside the ring" keeps the round map filled.
+* If a design fails to draw, that frame is drawn by the Original ring; after 3 failures in a row the window stays on the Original look until a design is picked again or Mission Planner restarts.
+* In a very small window (under about 270 px) the nose number is hidden so it cannot cover the target; the nose mark stays.
+
+## 1.5.0 — Tilted disc
+* New view "Tilted disc" (menu ≡), the default for new installs and for settings files without a `mode` key. Ring and Focus stay.
+  An existing `mode=ring` file stays Ring: pick "Tilted disc" once in the menu.
+* Flat ground ellipse, drone below the middle (moves up when flying backwards), two dotted range ellipses, N/E/S/W on the rim.
+* Heading tape at the top (numbers 36, 3, 6 … 33), white pointer, magenta course and blue target marks; behind the tape they sit at its edge with the bearing.
+* Corridor ±8 m around the active leg (`corridor=` 2..50 in settings): blue = on track, amber + "OFF TRACK n m" pill when outside (back at 85 % of the width).
+* Yellow waypoints with numbers, blue double ring on the target, thin grey legs, magenta straight prediction with an arrow, yellow nose dashes.
+* Motion (menu, `motion=`): corridor bars flow toward the target at a speed that follows ground speed, target ring pulses. Off = static.
 
 ## 1.3.4
 * No distances inside the map: no labels on legs, no range-circle labels, no distance under the edge pointers.
@@ -98,5 +117,5 @@ The video player must be windowed or borderless full screen (exclusive full scre
 
 Layout: `src/MissionMap.Core` (logic, no WinForms), `src/MissionMap.Plugin` (reader, window, renderer;
 Core is compiled into the one plugin DLL), `refstubs/` (compile-time Mission Planner stubs),
-`tests/`, `tools/` (NUnit shim, audit, E2E stubs + harness/benchmark), `docs/` (Russian guide), `tools/DesignPreview` (renders themes/pilot scenes with the real renderer),
+`tests/`, `tools/` (NUnit shim, audit, E2E stubs + harness/benchmark), `docs/` (Russian guide), `tools/DesignPreview` (renders themes/pilot scenes and the 36 states of each design with the real renderer),
 `tools/bench-baseline` (previous release DLL for the benchmark).

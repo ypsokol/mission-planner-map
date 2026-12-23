@@ -36,6 +36,24 @@ namespace MissionMap.Core
         public const float LineEndInsetRing = 30f, LineEndInsetFocus = 4f;
         public const float MinLineLength = 20f;
 
+        // ---- tilted disc view (ViewMode.Disc)
+        /// <summary>Heading tape: side inset, top (below the info line), height, and the room under it for the course / target marks.</summary>
+        public const float TapeInset = 14f, TapeTop = 44f, TapeHeight = 30f, TapeMarkBand = 34f;
+        /// <summary>Tape shows this many degrees on each side of the heading.</summary>
+        public const float TapeHalfSpanDeg = 100f;
+        /// <summary>Disc margins and flattest / roundest allowed height-to-width ratio.</summary>
+        public const float DiscMarginX = 8f, DiscBottom = 26f;
+        public const double DiscMinRatio = 0.35, DiscMaxRatio = 0.75;
+        /// <summary>Drone sits this far (fraction of the vertical radius) below the disc centre; flying backwards it sits above.</summary>
+        public const double DiscAnchorForward = -0.12, DiscAnchorBackward = 0.30;
+        /// <summary>Lines stop this far inside the disc rim; edge pointers sit this far inside it.</summary>
+        public const float DiscLineInset = 14f, DiscHintInset = 8f;
+        /// <summary>Corridor bars: spacing in metres at least, and in pixels at least; most bars drawn.</summary>
+        public const double CorridorBarM = 18.0, CorridorBarMinPx = 14.0;
+        public const int CorridorBarMax = 64;
+        /// <summary>Corridor reaches this far behind the drone (metres).</summary>
+        public const double CorridorBehindM = 40.0;
+
         // ---- predicted path ticks
         public const float TickMinSpacing = 26f, TickArrowClear = 24f;
 

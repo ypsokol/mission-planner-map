@@ -17,6 +17,10 @@ namespace MissionMap.Plugin
         static readonly Color StatusGreen = Color.FromArgb(90, 220, 120);
 
         public readonly SolidBrush BActive;
+        public readonly SolidBrush BAmber, BCorrFill, BCorrFillDim, BCorrFillOff, BDiscFill, BDotDoneY, BDotY;
+        public readonly Pen PenCorr, PenCorrBar, PenCorrDim, PenCorrOff, PenDiscFrame, PenDiscRange, PenDotEdge, PenTape, PenTapeMinor;
+        /// <summary>Corridor colours by state (0 on track, 1 off track, 2 stale link): edge and fill, for fading the bars.</summary>
+        public readonly Color[] CorrEdge = new Color[3], CorrFill = new Color[3];
         public readonly SolidBrush BActiveDim;
         public readonly SolidBrush BBtn;
         public readonly SolidBrush BCardinal;
@@ -164,6 +168,21 @@ namespace MissionMap.Plugin
             BFuture = Own(new SolidBrush(t.Future)); BDone = Own(new SolidBrush(t.Done)); BActive = Own(new SolidBrush(t.Active));
             BActiveDim = Own(new SolidBrush(Mix(t.Active, t.Bg, 0.45f))); BCourse = Own(new SolidBrush(t.Course));
             BDotFill = Own(new SolidBrush(t.DotFill)); BDoneFill = Own(new SolidBrush(t.DoneFill)); BBtn = Own(new SolidBrush(t.BtnFill));
+            Color dbg = !t.DiscFill.IsEmpty ? t.DiscFill : t.IsOverlay ? Color.FromArgb(24, 25, 28) : t.Bg;
+            CorrEdge[0] = t.Active; CorrEdge[1] = Theme.Amber; CorrEdge[2] = t.Done;
+            CorrFill[0] = Mix(t.Active, dbg, 0.78f); CorrFill[1] = Mix(Theme.Amber, dbg, 0.82f); CorrFill[2] = Mix(t.Done, dbg, 0.7f);
+            BCorrFill = Own(new SolidBrush(CorrFill[0])); BCorrFillOff = Own(new SolidBrush(CorrFill[1])); BCorrFillDim = Own(new SolidBrush(CorrFill[2]));
+            PenCorr = Own(RoundPen(CorrEdge[0], 2f * k)); PenCorrOff = Own(RoundPen(CorrEdge[1], 2f * k)); PenCorrDim = Own(RoundPen(CorrEdge[2], 2f * k));
+            PenCorrBar = Own(new Pen(CorrEdge[0], 2f * k));
+            BAmber = Own(new SolidBrush(Theme.Amber));
+            BDiscFill = Own(t.DiscFill.IsEmpty ? null : new SolidBrush(t.DiscFill));
+            BDotY = Own(new SolidBrush(t.DotYellow.IsEmpty ? t.Future : t.DotYellow));
+            BDotDoneY = Own(new SolidBrush(t.DotDoneYellow.IsEmpty ? t.Done : t.DotDoneYellow));
+            PenDotEdge = Own(new Pen(t.CasingColor, 2.2f * k) { LineJoin = LineJoin.Round });
+            PenDiscFrame = Own(new Pen(t.CasingColor, 7f * k));
+            PenDiscRange = Own(t.RangeRings ? new Pen(t.RangeColor, 1.6f * k) { DashPattern = new[] { 0.6f, 4f }, DashCap = DashCap.Round, StartCap = LineCap.Round, EndCap = LineCap.Round } : null);
+            PenTape = Own(new Pen(Color.FromArgb(43, 45, 52), 1.2f * k));
+            PenTapeMinor = Own(new Pen(Mix(t.Tick, dbg, 0.55f), 1f * k));
             BYellow = Own(new SolidBrush(StatusYellow)); BRed = Own(new SolidBrush(StatusRed));
             BText = Own(new SolidBrush(t.Text)); BTextDim = Own(new SolidBrush(t.TextDim));
             BVehicle = Own(new SolidBrush(t.Vehicle)); BVehicleDim = Own(new SolidBrush(t.Done));

@@ -38,6 +38,16 @@ namespace MissionMap.Core
 
         // per-build view transform and visible area
         double _ce, _cn, _ax, _ay, _mpp, _cos, _sin;
+        /// <summary>Vertical squash of the ground (Disc view: ellipse height / width); 1 in Ring and Focus.</summary>
+        double _ky = 1.0;
+
+        // Disc view state: drone height in the ellipse (smoothed), corridor leg origin, flowing bars
+        double _dv = Layout.DiscAnchorForward, _dvT = double.NaN;
+        bool _back;
+        int _legKey = int.MinValue;
+        double _legLat, _legLon;
+        bool _off;
+        double _flow, _flowT = double.NaN;
         float _vx0, _vy0, _vx1, _vy1;
 
         /// <summary>Where the pilot is flying to: home in RTL, else the mission target.</summary>
@@ -75,10 +85,11 @@ namespace MissionMap.Core
             _cos = Math.Cos(rot * Math.PI / 180.0); _sin = Math.Sin(rot * Math.PI / 180.0);
 
             double span = ChooseSpan(m, ref inp, vs, vp, ref nav);
-            SetViewport(s, vs, w, h, k, span, trackUp);
+            SetViewport(s, vs, w, h, k, span, trackUp, AnchorTarget(ref inp, hdgOk, rot), inp.NowSec);
 
             if (haveCentre) BuildMap(s, m, vs, vp, target, k);
             if (vp) BuildVehicle(s, ref inp, vs, ref nav, hdgOk, heading, rot, k);
+            if (vs.View == ViewMode.Disc) { UpdateFlow(vs, ref inp); if (vp && nav.Ok) BuildCorridor(s, m, vs, ref inp, ref nav, k, span); }
             BuildReadouts(s, ref inp, vs, vp, ref nav);
             BuildDecorations(s, vs, span, k);
             s.StatusText = StatusFor(inp.Link, vp, m.Count);
@@ -88,11 +99,11 @@ namespace MissionMap.Core
         static void ResetScene(Scene s, ViewSettings vs, ref FrameInput inp, int w, int h, float k)
         {
             s.W = w; s.H = h; s.K = k;
-            s.Mode = vs.Mode; s.Orient = vs.Orient; s.Link = inp.Link;
+            s.Mode = vs.View; s.Orient = vs.Orient; s.Link = inp.Link;
             s.Greyed = inp.Link == LinkState.Stale || inp.Link == LinkState.Lost;
             s.LegCount = s.DotCount = s.HintCount = 0;
             s.HasVehicle = s.HasHeading = s.CourseVisible = false;
-            s.InfoVisible = s.Arrival = false;
+            s.InfoVisible = s.Arrival = s.PulseOn = false;
             s.InfoWp = s.InfoBrg = s.InfoDist = s.InfoEta = null;
             s.Pulse = 0;
             s.HeadingMarkVisible = s.TargetMarkVisible = s.CourseMarkVisible = false;
@@ -100,6 +111,9 @@ namespace MissionMap.Core
             s.ScaleText = s.SpanText = s.StatusText = s.HeadingText = null;
             s.RotDeg = 0;
             s.PredCount = 0;
+            s.TapeOn = s.TapeCourseOn = s.TapeTargetOn = false;
+            s.CorrOn = s.CorrOff = false; s.CorrBarCount = 0; s.OffText = null;
+            s.Motion = vs.Motion; s.Ry = 0;
             s.LinkBack = inp.LinkBack;
             s.MenuBtn = new Btn { X = w - Layout.MenuBtnInset * k, Y = Layout.MenuBtnInset * k, R = Layout.MenuBtnRadius * k };
         }
@@ -160,9 +174,25 @@ namespace MissionMap.Core
         }
 
         /// <summary>Sets the ring (or Focus) geometry, the metres-per-pixel scale and the visible area.</summary>
-        void SetViewport(Scene s, ViewSettings vs, int w, int h, float k, double span, bool trackUp)
+        void SetViewport(Scene s, ViewSettings vs, int w, int h, float k, double span, bool trackUp, double dvTarget, double now)
         {
-            if (vs.Mode == ViewMode.Ring)
+            _ky = 1.0;
+            if (vs.View == ViewMode.Disc)
+            {
+                // tape and its marks on top, ground ellipse below; the ellipse is the circle of radius span / 2 squashed to ry / rx
+                float top = (Layout.TapeTop + Layout.TapeHeight + Layout.TapeMarkBand) * k, bottom = Layout.DiscBottom * k;
+                float availH = Math.Max(2 * Layout.RingMinRadius * k, h - top - bottom);
+                float rx = Math.Max(Layout.RingMinRadius, w / 2f - Layout.DiscMarginX * k), ry = availH / 2f;
+                if (rx > ry / Layout.DiscMinRatio) rx = (float)(ry / Layout.DiscMinRatio);
+                if (ry > rx * Layout.DiscMaxRatio) ry = (float)(rx * Layout.DiscMaxRatio);
+                s.R = rx; s.Ry = ry; s.Cx = w / 2f; s.Cy = top + availH / 2f;
+                _ky = ry / rx;
+                SmoothAnchor(dvTarget, now);
+                _ax = s.Cx; _ay = s.Cy - _dv * ry;
+                _mpp = span / (2.0 * rx);
+                _vx0 = s.Cx - rx; _vy0 = s.Cy - ry; _vx1 = s.Cx + rx; _vy1 = s.Cy + ry;
+            }
+            else if (vs.View == ViewMode.Ring)
             {
                 // keep the top free for the info line so the ring never jumps when it appears
                 float top = vs.InfoLine ? Layout.InfoBand * k : 0f;
@@ -186,11 +216,12 @@ namespace MissionMap.Core
         {
             float pad = Layout.ClipPad * k;
             float cx0 = _vx0 - pad, cy0 = _vy0 - pad, cx1 = _vx1 + pad, cy1 = _vy1 + pad;
-            bool focusOnly = vs.Mode == ViewMode.Focus && target >= 0;
-            BuildLegs(s, m, target, focusOnly, vp, _ax, _ay, cx0, cy0, cx1, cy1);
+            bool focusOnly = vs.View == ViewMode.Focus && target >= 0;
+            bool disc = vs.View == ViewMode.Disc; // Disc: the corridor replaces the active and planned legs
+            BuildLegs(s, m, target, focusOnly, vp, disc, _ax, _ay, cx0, cy0, cx1, cy1);
             BuildDots(s, m, target, focusOnly, _vx0, _vy0, _vx1, _vy1, k);
             BuildHints(s, m, target, vs, vp, k);
-            if (s.ReturningHome && vp)
+            if (s.ReturningHome && vp && !disc)
             {
                 double hx, hy;
                 ToScreen(_hE, _hN, out hx, out hy);
@@ -202,7 +233,7 @@ namespace MissionMap.Core
         void BuildVehicle(Scene s, ref FrameInput inp, ViewSettings vs, ref Nav nav, bool hdgOk, double heading, double rot, float k)
         {
             var v = inp.Vehicle;
-            bool ring = vs.Mode == ViewMode.Ring;
+            bool ring = vs.View == ViewMode.Ring;
             s.HasVehicle = true;
             s.VX = (float)_ax; s.VY = (float)_ay;
             if (hdgOk)
@@ -222,6 +253,24 @@ namespace MissionMap.Core
                 BuildPrediction(s, inp.CourseDeg + rot, inp.GroundSpeed, len, k);
                 s.CourseMarkVisible = ring;
                 s.CourseMarkDeg = (float)Geo.NormDeg(inp.CourseDeg + rot);
+            }
+            if (vs.View == ViewMode.Disc)
+            {
+                if (hdgOk)
+                {
+                    s.TapeOn = true; s.TapeHdg = (float)heading;
+                    if (s.CourseVisible)
+                    {
+                        s.TapeCourseOn = true; s.TapeCourseDeg = (float)Geo.NormDeg(inp.CourseDeg);
+                        s.TapeCourseRel = (float)Geo.DiffDeg(inp.CourseDeg, heading);
+                    }
+                    if (nav.Ok)
+                    {
+                        double bt = Geo.BearingDeg(v.Lat, v.Lon, nav.Lat, nav.Lon);
+                        if (Geo.IsFinite(bt)) { s.TapeTargetOn = true; s.TapeTargetDeg = (float)Geo.NormDeg(bt); s.TapeTargetRel = (float)Geo.DiffDeg(bt, heading); }
+                    }
+                }
+                return;
             }
             if (!ring) return;
             if (hdgOk) { s.HeadingMarkVisible = true; s.HeadingMarkDeg = (float)Geo.NormDeg(heading + rot); }
@@ -255,6 +304,11 @@ namespace MissionMap.Core
                 double ph = Geo.IsFinite(inp.NowSec) ? inp.NowSec * 1.5 : 0;
                 s.Pulse = (float)(0.5 + 0.5 * Math.Sin(ph * 2 * Math.PI));
             }
+            else if (vs.View == ViewMode.Disc && vs.Motion && inp.Vehicle.Armed && inp.Link == LinkState.Live && Geo.IsFinite(inp.NowSec))
+            {
+                s.PulseOn = true; // slow idle pulse of the target ring
+                s.Pulse = (float)(0.5 + 0.5 * Math.Sin(inp.NowSec * 0.6 * 2 * Math.PI));
+            }
         }
 
         /// <summary>North arrow position, span text, and the scale bar in Focus.</summary>
@@ -263,7 +317,7 @@ namespace MissionMap.Core
             s.NorthX = Layout.NorthX * k; s.NorthY = Layout.NorthY * k;
             s.SpanM = span;
             bool auto = Auto.Active || Auto.Held;
-            if (vs.Mode == ViewMode.Ring)
+            if (vs.View != ViewMode.Focus)
             {
                 s.SpanText = auto ? TextCache.SpanAuto(span) : TextCache.Span(vs.ZoomIndex);
                 return;
@@ -313,17 +367,17 @@ namespace MissionMap.Core
         {
             double de = (e - _ce) / _mpp, dn = (n - _cn) / _mpp;
             x = _ax + de * _cos + dn * _sin;
-            y = _ay - (-de * _sin + dn * _cos);
+            y = _ay - (-de * _sin + dn * _cos) * _ky;
         }
 
         void Ray(double screenDeg, double len, out float x, out float y)
         {
             double a = screenDeg * Math.PI / 180.0;
             x = (float)(_ax + Math.Sin(a) * len);
-            y = (float)(_ay - Math.Cos(a) * len);
+            y = (float)(_ay - Math.Cos(a) * len * _ky);
         }
 
-        void BuildLegs(Scene s, Mission m, int target, bool focusOnly, bool vp, double vsx, double vsy,
+        void BuildLegs(Scene s, Mission m, int target, bool focusOnly, bool vp, bool disc, double vsx, double vsy,
                        float x0, float y0, float x1, float y1)
         {
             Buffers.Ensure(ref s.Legs, m.Count + 2);
@@ -333,6 +387,7 @@ namespace MissionMap.Core
                 ToScreen(_e[i], _n[i], out px, out py);
                 if (i == target)
                 {
+                    if (disc) continue;
                     double qx = 0, qy = 0;
                     bool hasPrev = i > 0;
                     if (hasPrev)
@@ -388,13 +443,22 @@ namespace MissionMap.Core
             if (!Inside(s, x, y, 2 * k)) return;
             int j = s.DotCount;
             if (j >= s.Dots.Length) return;
-            s.Dots[j] = new Dot { X = (float)x, Y = (float)y, Kind = kind, Text = text };
+            float sc = 1f;
+            if (s.Mode == ViewMode.Disc) sc = (float)Math.Max(0.75, Math.Min(1.2, 1.0 + 0.2 * (y - s.Cy) / s.Ry)); // further up = further away = smaller
+            s.Dots[j] = new Dot { X = (float)x, Y = (float)y, Kind = kind, Text = text, Sc = sc };
             s.DotCount = j + 1;
         }
 
         bool Inside(Scene s, double x, double y, float inset)
         {
             if (double.IsNaN(x) || double.IsNaN(y)) return false;
+            if (s.Mode == ViewMode.Disc)
+            {
+                double rx = s.R - inset, ry = s.Ry - inset * _ky;
+                if (!(rx > 0 && ry > 0)) return false;
+                double ex = (x - s.Cx) / rx, ey = (y - s.Cy) / ry;
+                return ex * ex + ey * ey <= 1.0;
+            }
             if (s.Mode == ViewMode.Ring)
             {
                 double dx = x - s.Cx, dy = y - s.Cy, lim = s.R - inset;
@@ -410,6 +474,7 @@ namespace MissionMap.Core
             int last = target < 0 ? -1 : n == ViewSettings.HintsAll ? m.Count - 1 : Math.Min(m.Count - 1, target + n);
             Buffers.Ensure(ref s.Hints, Math.Max(0, last - first + 1) + 1);
             float margin = Layout.HintFocusMargin * k;
+            bool ringLike = s.Mode != ViewMode.Focus;
             // waypoints first, home last: a hint that overlaps an earlier one is dropped, and the target wins
             int nWp = Math.Max(0, last - first + 1);
             int total = nWp + (_hOk && vp ? 1 : 0);
@@ -422,14 +487,23 @@ namespace MissionMap.Core
                 ToScreen(ie, inn, out px, out py);
                 // the H dot is not drawn in Focus, so home is always shown as an edge hint there
                 bool focusHome = home && s.Mode == ViewMode.Focus && target >= 0 && !s.ReturningHome;
-                if (!focusHome && Inside(s, px, py, s.Mode == ViewMode.Ring ? Layout.HintRingDotInset * k : margin)) continue;
-                double ox = s.Mode == ViewMode.Ring ? s.Cx : _ax, oy = s.Mode == ViewMode.Ring ? s.Cy : _ay;
+                if (!focusHome && Inside(s, px, py, ringLike ? Layout.HintRingDotInset * k : margin)) continue;
+                double ox = ringLike ? s.Cx : _ax, oy = ringLike ? s.Cy : _ay;
                 double dx = px - ox, dy = py - oy;
                 double d = Math.Sqrt(dx * dx + dy * dy);
                 if (!(d > 1e-6) || double.IsInfinity(d)) continue;
                 dx /= d; dy /= d;
                 double tx, ty;
-                if (s.Mode == ViewMode.Ring)
+                if (s.Mode == ViewMode.Disc)
+                {
+                    // pointer on the ellipse, turned along the rim normal
+                    double eu = (px - s.Cx) / s.R, ev = (py - s.Cy) / s.Ry, et = 1.0 / Math.Sqrt(eu * eu + ev * ev);
+                    double inset = Layout.DiscHintInset * k;
+                    tx = s.Cx + eu * et * (s.R - inset); ty = s.Cy + ev * et * (s.Ry - inset * _ky);
+                    double nxn = eu * et / s.R, nyn = ev * et / s.Ry, nl = Math.Sqrt(nxn * nxn + nyn * nyn);
+                    if (nl > 1e-12) { dx = nxn / nl; dy = nyn / nl; }
+                }
+                else if (s.Mode == ViewMode.Ring)
                 {
                     double rp = s.R - Layout.HintRingInset * k;
                     if (rp < Layout.HintRingMinRadius * k) rp = s.R * 0.75;
@@ -477,6 +551,19 @@ namespace MissionMap.Core
         /// <summary>Screen distance from the drone along a screen angle to the edge of the map (ring: inside the band).</summary>
         double EdgeDist(Scene s, double screenDeg, int w, int h, float k)
         {
+            if (s.Mode == ViewMode.Disc)
+            {
+                // ray from the drone (per unit of length: sin a across, cos a * ky up) to the ellipse shrunk by the inset
+                double ad = screenDeg * Math.PI / 180.0, dxu = Math.Sin(ad), dyu = -Math.Cos(ad) * _ky;
+                double rx = s.R - Layout.DiscLineInset * k, ry = s.Ry - Layout.DiscLineInset * k * _ky;
+                double ox = _ax - s.Cx, oy = _ay - s.Cy;
+                double qa = dxu * dxu / (rx * rx) + dyu * dyu / (ry * ry);
+                double qb = 2 * (ox * dxu / (rx * rx) + oy * dyu / (ry * ry));
+                double qc = ox * ox / (rx * rx) + oy * oy / (ry * ry) - 1;
+                double dsc = qb * qb - 4 * qa * qc;
+                double tt = qa > 0 && dsc >= 0 ? (-qb + Math.Sqrt(dsc)) / (2 * qa) : 0;
+                return !Geo.IsFinite(tt) || tt < Layout.MinLineLength * k ? Layout.MinLineLength * k : tt;
+            }
             if (s.Mode == ViewMode.Ring) return Math.Max(Layout.MinLineLength * k, s.R - Layout.LineEndInsetRing * k);
             double a = screenDeg * Math.PI / 180.0;
             double t = RayToRect(_ax, _ay, Math.Sin(a), -Math.Cos(a), w, h, Layout.LineEndInsetFocus * k);
@@ -501,7 +588,7 @@ namespace MissionMap.Core
             s.PredStepSec = 0;
             if (!Geo.IsFinite(gs) || gs <= 0 || !Geo.IsFinite(screenCourseDeg)) return;
             double a = screenCourseDeg * Math.PI / 180.0, perSec = gs / _mpp;
-            double sx = Math.Sin(a), sy = -Math.Cos(a);
+            double sx = Math.Sin(a), sy = -Math.Cos(a) * _ky;
             int step = 10;
             while (step * perSec < Layout.TickMinSpacing * k && step < 60) step = step == 10 ? 30 : 60;
             if (step * perSec < Layout.TickMinSpacing * k) return;
@@ -539,6 +626,107 @@ namespace MissionMap.Core
             return true;
         }
 
+        /// <summary>Where the drone sits in the ellipse: low while flying forward, high while flying backwards (room for the way back). Hysteresis 90°/120°.</summary>
+        double AnchorTarget(ref FrameInput inp, bool hdgOk, double rot)
+        {
+            bool known = inp.CourseVisible && hdgOk && Geo.IsFinite(inp.CourseDeg) && Geo.IsFinite(inp.GroundSpeed) && inp.GroundSpeed >= 2.0;
+            if (!known) { _back = false; return Layout.DiscAnchorForward; }
+            double diff = Math.Abs(Geo.DiffDeg(inp.CourseDeg + rot, 0.0)); // course on the screen: down = backwards
+            if (diff > 120) _back = true; else if (diff < 90) _back = false;
+            return _back ? Layout.DiscAnchorBackward : Layout.DiscAnchorForward;
+        }
+
+        /// <summary>Eases the drone's height in the ellipse (tau 0.6 s); jumps on the first frame, after a gap or when time goes back.</summary>
+        void SmoothAnchor(double target, double now)
+        {
+            if (!Geo.IsFinite(now)) { _dv = target; return; }
+            double dt = double.IsNaN(_dvT) ? double.NaN : now - _dvT;
+            _dvT = now;
+            if (double.IsNaN(dt) || dt <= 0 || dt > 2.0) { _dv = target; return; }
+            _dv += (target - _dv) * (1.0 - Math.Exp(-dt / 0.6));
+            if (Math.Abs(target - _dv) < 1e-3) _dv = target; // under a third of a pixel: settle, so the cached background stops being rebuilt
+        }
+
+        /// <summary>Phase 0..1 of the flowing corridor bars: runs while flying (cycles per second follow the ground speed), holds when hovering.</summary>
+        void UpdateFlow(ViewSettings vs, ref FrameInput inp)
+        {
+            double now = inp.NowSec;
+            if (!Geo.IsFinite(now)) return;
+            double dt = double.IsNaN(_flowT) ? 0 : now - _flowT;
+            _flowT = now;
+            if (dt < 0 || dt > 1.0) dt = 0;
+            double gs = inp.GroundSpeed;
+            if (!vs.Motion || inp.Link != LinkState.Live || !Geo.IsFinite(gs) || gs < 0.8) return;
+            double rate = Math.Max(0.4, Math.Min(2.5, gs / Layout.CorridorBarM));
+            _flow += dt * rate;
+            _flow -= Math.Floor(_flow);
+        }
+
+        /// <summary>
+        /// Corridor of ±CorridorM around the active leg (previous waypoint → target; in RTL from where the return began).
+        /// Inside it the drone is on track; outside, the scene flags it (with 15 % hysteresis) and gives the cross-track distance.
+        /// </summary>
+        void BuildCorridor(Scene s, Mission m, ViewSettings vs, ref FrameInput inp, ref Nav nav, float k, double span)
+        {
+            double olat, olon;
+            if (!nav.Home && nav.Index > 0) { olat = m.Lat[nav.Index - 1]; olon = m.Lon[nav.Index - 1]; }
+            else
+            {
+                if (nav.Key != _legKey)
+                {
+                    if (!nav.Home && _hOk) { _legLat = _hLat; _legLon = _hLon; }
+                    else { _legLat = inp.Vehicle.Lat; _legLon = inp.Vehicle.Lon; }
+                }
+                olat = _legLat; olon = _legLon;
+            }
+            if (nav.Key != _legKey) { _legKey = nav.Key; _off = false; }
+            double ox, oy;
+            _frame.ToLocal(olat, olon, out ox, out oy);
+            double tx = nav.Home ? _hE : _e[nav.Index], ty = nav.Home ? _hN : _n[nav.Index];
+            double dx = tx - ox, dy = ty - oy, len = Math.Sqrt(dx * dx + dy * dy);
+            if (!(len > 1.0) || double.IsInfinity(len)) return;
+            double ux = dx / len, uy = dy / len, nx = -uy, ny = ux; // n points to the left of the flight direction
+            double vx = _ce - ox, vy = _cn - oy;
+            double along = vx * ux + vy * uy, xte = Math.Abs(vx * nx + vy * ny), half = vs.CorridorM;
+            if (_off) { if (xte < half * 0.85) _off = false; }
+            else if (xte > half) _off = true;
+            double t0 = Math.Min(len, Math.Max(0.0, along - Layout.CorridorBehindM));
+            double t1 = Math.Min(len, Math.Max(t0, along) + span); // only the stretch that can be on screen: bar spacing stays fixed on long legs
+            if (t1 - t0 < 1.0) return;
+            s.CorrOn = true; s.CorrOff = _off;
+            if (_off) s.OffText = TextCache.OffTrack(xte);
+            Corner(s, 0, ox + ux * t0 + nx * half, oy + uy * t0 + ny * half);
+            Corner(s, 1, ox + ux * t0 - nx * half, oy + uy * t0 - ny * half);
+            Corner(s, 2, ox + ux * t1 - nx * half, oy + uy * t1 - ny * half);
+            Corner(s, 3, ox + ux * t1 + nx * half, oy + uy * t1 + ny * half);
+            // bars across the corridor, flowing towards the target; they fade in at the start and out at the target
+            double step = Math.Max(Layout.CorridorBarM, Layout.CorridorBarMinPx * k * _mpp), run = t1 - t0;
+            if (run / step > Layout.CorridorBarMax - 2) step = run / (Layout.CorridorBarMax - 2);
+            double phase = vs.Motion ? _flow : 0.0;
+            int c = 0;
+            for (int j = 0; c < Layout.CorridorBarMax; j++)
+            {
+                double t = t0 + (j + phase) * step;
+                if (t > t1) break;
+                double a = Math.Min(1.0, Math.Min((t - t0) / step, (len - t) / step));
+                if (a <= 0.02) continue;
+                double x1, y1, x2, y2;
+                ToScreen(ox + ux * t + nx * half, oy + uy * t + ny * half, out x1, out y1);
+                ToScreen(ox + ux * t - nx * half, oy + uy * t - ny * half, out x2, out y2);
+                s.CorrBarX1[c] = (float)x1; s.CorrBarY1[c] = (float)y1; s.CorrBarX2[c] = (float)x2; s.CorrBarY2[c] = (float)y2;
+                s.CorrBarA[c] = (byte)(a * 255);
+                c++;
+            }
+            s.CorrBarCount = c;
+        }
+
+        void Corner(Scene s, int i, double e, double n)
+        {
+            double x, y;
+            ToScreen(e, n, out x, out y);
+            s.CorrX[i] = (float)x; s.CorrY[i] = (float)y;
+        }
+
         public static double NiceLength(double want)
         {
             if (!(want > 0) || double.IsInfinity(want)) return 100;
@@ -567,7 +755,12 @@ namespace MissionMap.Core
             h.Add(s.CourseMarkVisible ? Q(s.CourseMarkDeg * 5) : -1);
             h.Add(Ref(s.ScaleText)); h.Add(Q(s.ScaleLen)); h.Add(Ref(s.SpanText)); h.Add(Ref(s.StatusText)); h.Add(Ref(s.HeadingText));
             h.Add(s.InfoVisible ? 1 : 0); h.Add(Ref(s.InfoWp)); h.Add(Ref(s.InfoBrg)); h.Add(Ref(s.InfoDist)); h.Add(Ref(s.InfoEta));
-            h.Add(s.Arrival ? Q(s.Pulse * 20) : -1);
+            h.Add(s.Arrival || s.PulseOn ? Q(s.Pulse * 20) : -1);
+            h.Add(Q(s.Ry)); h.Add(s.TapeOn ? Q(s.TapeHdg * 5) : -1);
+            h.Add(s.TapeCourseOn ? Q(s.TapeCourseRel * 5) : -1); h.Add(s.TapeTargetOn ? Q(s.TapeTargetRel * 5) : -1);
+            h.Add(s.CorrOn ? (s.CorrOff ? 2 : 1) : 0); h.Add(Ref(s.OffText)); h.Add(s.CorrBarCount);
+            if (s.CorrOn) for (int i = 0; i < 4; i++) { h.Add(Q(s.CorrX[i])); h.Add(Q(s.CorrY[i])); }
+            for (int i = 0; i < s.CorrBarCount; i++) { h.Add(Q(s.CorrBarX1[i])); h.Add(Q(s.CorrBarY1[i])); h.Add(s.CorrBarA[i]); }
             h.Add(s.ButtonsVisible ? 1 : 0);
             for (int i = 0; i < s.PredCount; i++) { h.Add(Q(s.PredX[i])); h.Add(Q(s.PredY[i])); }
             h.Add(s.ReturningHome ? 1 : 0); h.Add(s.Landing ? 1 : 0);
