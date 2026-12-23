@@ -63,9 +63,15 @@ namespace MissionMap.DesignPreview
         static void DesignShot(Func<BackgroundMode, DesignView> make, string dir, string name, Shot c, BackgroundMode back = BackgroundMode.Solid)
         {
             if (c.W > 420) c.Buttons = false;
+            using (var v = make(back)) Shoot(dir, name, c, back, g => v.Draw(g, BuildScene(c)));
+        }
+
+        /// <summary>Saves one picture; the see-through modes are laid over the video frame.</summary>
+        static void Shoot(string dir, string name, Shot c, BackgroundMode back, Action<Graphics> draw)
+        {
             using (var bmp = new Bitmap(c.W, c.H, PixelFormat.Format32bppPArgb))
             {
-                using (var g = Graphics.FromImage(bmp)) using (var v = make(back)) v.Draw(g, BuildScene(c));
+                using (var g = Graphics.FromImage(bmp)) draw(g);
                 if (back == BackgroundMode.Solid) { bmp.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png); return; }
                 using (var frame = new Bitmap(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "test-video-frame.png")))
                 using (var g = Graphics.FromImage(frame))

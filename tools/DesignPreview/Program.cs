@@ -16,15 +16,22 @@ namespace MissionMap.DesignPreview
 
         static RawMissionItem Wp(int seq, double e, double n) { return new RawMissionItem { Seq = seq, Command = 16, Lat = MLat(n), Lon = MLon(e) }; }
 
+        /// <summary>The sample mission, metres east and north of home.</summary>
+        static readonly double[,] Route = { { 0, 0 }, { 120, 260 }, { 520, 330 }, { 760, 120 }, { 1080, 210 }, { 1040, 560 }, { 620, 640 }, { 240, 520 } };
+
         sealed class Shot
         {
             public Theme Theme; public ViewSettings Vs; public int W, H; public float K = 1f;
             public double E = 1068, N = 390, Hdg = 352, Crs = 356, Gs = 12.4; public bool LongLeg; public bool Lost, Buttons = true; public double Now; public string Mode; public int Wp = 5; public bool Stale, NoMission, Hover, NoHeading, NoGps, NoData, LinkBack, Disarmed;
+            /// <summary>3.0 concept only: height of the drone and of its target (metres above home), climb rate (m/s).</summary>
+            public double Alt = 60, GoalAlt = 60, Climb;
+            public Shot Copy() { return (Shot)MemberwiseClone(); }
         }
 
         static Scene BuildScene(Shot c)
         {
-            var items = new[] { Wp(0, 0, 0), Wp(1, 120, 260), Wp(2, 520, 330), Wp(3, 760, 120), Wp(4, 1080, 210), Wp(5, 1040, 560), Wp(6, 620, 640), Wp(7, 240, 520) };
+            var items = new RawMissionItem[Route.GetLength(0)];
+            for (int i = 0; i < items.Length; i++) items[i] = Wp(i, Route[i, 0], Route[i, 1]);
             if (c.LongLeg) items = new[] { Wp(0, 0, 0), Wp(1, 0, 3000), Wp(2, 300, 3400) }; // a 3 km leg north
             var m = new Mission(); m.Update(items, c.NoMission ? 0 : items.Length);
             var v = new VehicleSample { Lat = MLat(c.N), Lon = MLon(c.E), HeadingDeg = c.Hdg, CourseDeg = c.Crs, GroundSpeed = c.Gs, WpNo = c.Wp, Armed = !c.Disarmed, PacketStamp = 1, Mode = c.Mode, HomeLat = double.NaN, HomeLon = double.NaN };
@@ -57,6 +64,7 @@ namespace MissionMap.DesignPreview
             if (args.Length > 1 && args[1] == "map") return MapDesigns.Run(dir);
             if (args.Length > 1 && args[1] == "clutter") return Clutter(dir);
             if (args.Length > 1 && args[1] == "disc") return Disc(dir);
+            if (args.Length > 1 && args[1] == "concepts") return Concepts(dir);
             MapDesign design;
             if (args.Length > 1 && args[1] == "design-perf") return DesignPerf();
             if (args.Length > 1 && Enum.TryParse(args[1], true, out design) && design != MapDesign.Original) return Designs(dir, design);
